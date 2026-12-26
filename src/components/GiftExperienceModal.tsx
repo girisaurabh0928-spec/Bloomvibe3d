@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, RotateCcw, Send } from 'lucide-react';
+import { RotateCcw, Send } from 'lucide-react';
 import type { BloomTemplate, SharePayload } from '../types';
 import { formatTemplateNumber } from '../data/templates';
 import { DEFAULT_EVASION_MESSAGES } from '../data/loveNotes';
 import { computeNextNoPosition } from '../utils/evasion';
 import { playCelebrationChord, playEscapeBoop, startMusicBox, stopMusicBox, unlockAudio } from '../utils/audio';
 import { Bouquet3DViewport } from './Bouquet3DViewport';
-import { triggerConfettiCelebration } from './ParticleBurstOverlay';
+import { LuxuryGiftBox } from './LuxuryGiftBox';
+import { triggerConfettiCelebration, triggerVibeBurst } from './ParticleBurstOverlay';
 import { AdSlot } from './AdSlot';
 
 interface GiftExperienceModalProps {
@@ -34,8 +35,9 @@ export function GiftExperienceModal({
 }: GiftExperienceModalProps) {
   const isUncatchable = template.kind === 'uncatchable';
   const [stage, setStage] = useState<'sealed' | 'prompt' | 'bloom'>(
-    isReceiverLink || skipSeal ? 'bloom' : isUncatchable ? 'prompt' : 'sealed',
+    skipSeal ? 'bloom' : isReceiverLink ? 'sealed' : isUncatchable ? 'prompt' : 'sealed',
   );
+  const [unboxing, setUnboxing] = useState(false);
   const [yesAccepted, setYesAccepted] = useState(skipSeal || !isUncatchable);
   const [replayKey, setReplayKey] = useState(0);
   const [evasionAttempts, setEvasionAttempts] = useState(0);
@@ -121,11 +123,22 @@ export function GiftExperienceModal({
   };
 
   const handleOpenGift = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (unboxing) return;
     onVibe(e);
     unlockAudio();
     playCelebrationChord();
+    triggerVibeBurst(
+      e.clientX || window.innerWidth / 2,
+      e.clientY || window.innerHeight / 2,
+      26,
+      true,
+    );
     triggerConfettiCelebration();
-    setStage('bloom');
+    setUnboxing(true);
+    window.setTimeout(() => {
+      setStage('bloom');
+      setUnboxing(false);
+    }, 520);
   };
 
   const handleReplay = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -175,38 +188,39 @@ export function GiftExperienceModal({
 
         <div className="flex-1 overflow-y-auto p-5 sm:p-6">
           {stage === 'sealed' && (
-            <div className="flex flex-col items-center py-6 text-center">
-              <div
-                className="animate-gentle-float mb-5 flex h-24 w-24 items-center justify-center rounded-3xl border border-[#f5d6ba]/35 shadow-xl"
-                style={{
-                  background: `radial-gradient(circle at 35% 30%, ${template.palette.secondary}, ${template.palette.primary})`,
-                }}
-              >
-                <Heart className="h-11 w-11 fill-white text-white" />
+            <div
+              data-testid="gift-box-sealed-stage"
+              className="flex flex-col items-center py-4 text-center sm:py-6"
+            >
+              <p className="font-display text-lg font-semibold text-[#ff9bb5] sm:text-xl">
+                Babe, this is for you ❤️
+              </p>
+              <p className="mt-1 text-xs font-medium text-[#f5d6ba]">
+                For {recipientName} · From {senderName}
+              </p>
+
+              <div className="my-2 w-full">
+                <LuxuryGiftBox
+                  primaryColor={template.palette.primary}
+                  secondaryColor={template.palette.secondary}
+                  accentColor={template.palette.accent}
+                  mode="interactive"
+                  unboxing={unboxing}
+                  onOpen={handleOpenGift}
+                />
               </div>
 
-              <p className="text-xs font-medium text-[#f5d6ba]">
-                For {recipientName}
-              </p>
               <h2
                 id="gift-modal-title"
-                className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl"
+                className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl"
               >
-                A 3D Bloom Is Waiting For You
+                Tap OPEN to unbox your glowing 3D bouquet
               </h2>
-              <p className="mt-2 max-w-sm text-sm text-[#d4c3cb]">
-                {senderName} sent you an animated keepsake bouquet. Tap below to watch it bloom slowly with music.
+              <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#d4c3cb] sm:text-sm">
+                Turn sound on for the chime reveal and watch your custom bouquet bloom live.
               </p>
 
-              <button
-                type="button"
-                onClick={handleOpenGift}
-                className="btn-vibe btn-rose-glow mt-7 flex min-h-[50px] items-center justify-center gap-2 rounded-2xl px-8 py-3 text-sm font-semibold text-white"
-              >
-                <span>Open My 3D Gift</span>
-              </button>
-
-              <div className="mt-7 w-full">
+              <div className="mt-6 w-full">
                 <AdSlot slotNumber={10} compact />
               </div>
             </div>

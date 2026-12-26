@@ -27,6 +27,9 @@ const ShareCustomizerModal = lazy(() =>
 const GiftExperienceModal = lazy(() =>
   import('./components/GiftExperienceModal').then((m) => ({ default: m.GiftExperienceModal })),
 );
+if (typeof window !== 'undefined' && window.location.search.includes('t=')) {
+  void import('./components/GiftExperienceModal');
+}
 const InquiryModal = lazy(() =>
   import('./components/InquiryModal').then((m) => ({ default: m.InquiryModal })),
 );
@@ -756,7 +759,13 @@ export default function App() {
       </footer>
 
       {/* Active Modals (Deferred Lazy Chunks Loaded Only On Interaction) */}
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          giftState ? (
+            <div className="fixed inset-0 z-[80] bg-[#07040a]/95" aria-hidden="true" />
+          ) : null
+        }
+      >
         {codeTemplate && (
           <CodeModal
             template={codeTemplate}

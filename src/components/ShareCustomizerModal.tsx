@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Eye, Sparkles, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, Copy, Eye, Share2, Sparkles, X } from 'lucide-react';
 import type { BloomTemplate, SharePayload } from '../types';
 import { formatTemplateNumber } from '../data/templates';
 import { INSPIRE_LOVE_NOTES } from '../data/loveNotes';
@@ -8,6 +8,7 @@ import {
   buildShortShareUrl,
   SHARE_LINK_TEXT,
 } from '../utils/shareLink';
+import { LuxuryGiftBox } from './LuxuryGiftBox';
 import { AdSlot } from './AdSlot';
 
 export interface PreviewGiftCustom {
@@ -38,7 +39,6 @@ export function ShareCustomizerModal({
   const [message, setMessage] = useState(template.defaultMessage);
   const [fromName, setFromName] = useState('');
   const [noteCursor, setNoteCursor] = useState(0);
-  const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
   const shareUrl = useMemo(() => {
@@ -55,31 +55,10 @@ export function ShareCustomizerModal({
     });
   }, [template.id, template.defaultMessage, toName, message, fromName, question, yesLabel, noLabel]);
 
-  // Generate crisp real scannable QR code on demand via deferred dynamic import
-  useEffect(() => {
-    let active = true;
-    import('qrcode')
-      .then(({ default: QRCode }) =>
-        QRCode.toDataURL(shareUrl, {
-          width: 240,
-          margin: 1,
-          errorCorrectionLevel: 'M',
-          color: {
-            dark: '#140d18',
-            light: '#ffffff',
-          },
-        }),
-      )
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrDataUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [shareUrl]);
+  const whatsappShareUrl = useMemo(
+    () => `https://wa.me/?text=${encodeURIComponent(`${SHARE_LINK_TEXT}\n${shareUrl}`)}`,
+    [shareUrl],
+  );
 
   const handleInspire = (e: React.MouseEvent<HTMLButtonElement>) => {
     onVibe(e);
@@ -177,7 +156,7 @@ export function ShareCustomizerModal({
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5 sm:px-6">
           <div className="min-w-0">
             <p className="font-mono-code text-[11px] text-[#f5d6ba]">
-              #{formatTemplateNumber(template.id)} · Instant Share &amp; QR Card
+              #{formatTemplateNumber(template.id)} · Luxury Velvet Gift Box Card
             </p>
             <h2
               id="share-modal-title"
@@ -200,19 +179,38 @@ export function ShareCustomizerModal({
           </button>
         </div>
 
-        {/* Body — Instant Zero-Lag Sender Flow (NO slow 3D bloom animation here!) */}
+        {/* Body — Instant Zero-Lag Sender Flow */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6">
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-            {/* Left Column: Instant Paytm-Style Split QR Gift Card (visible immediately!) */}
+            {/* Left / Top Column: Luxury Velvet & Rose-Gold Gift Box Share Card */}
             <div className="order-1 space-y-3.5 lg:order-2">
               <div
-                data-testid="split-qr-gift-card"
-                className="overflow-hidden rounded-2xl border border-[#f5d6ba]/28 bg-[#1b1222] shadow-xl"
+                data-testid="luxury-gift-share-card"
+                className="overflow-hidden rounded-2xl border border-[#f5d6ba]/35 bg-gradient-to-br from-[#231229] via-[#170c1c] to-[#110815] shadow-2xl"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-12">
-                  {/* Left: Gift Details + Exact Clickable Link */}
+                  {/* Left: Luxury Velvet & Rose-Gold Gift Box with Centered "OPEN 🎁" Badge */}
+                  <div className="flex flex-col items-center justify-center border-b border-[#f5d6ba]/15 bg-[#120815]/80 p-4 text-center sm:col-span-5 sm:border-b-0 sm:border-r">
+                    <LuxuryGiftBox
+                      primaryColor={template.palette.primary}
+                      secondaryColor={template.palette.secondary}
+                      accentColor={template.palette.accent}
+                      mode="preview"
+                    />
+                    <a
+                      href={shareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="share-clickable-link"
+                      className="mt-1 inline-block text-xs font-semibold leading-snug text-[#ff9bb5] underline decoration-[#f45b84]/70 underline-offset-4 transition hover:text-white"
+                    >
+                      {SHARE_LINK_TEXT}
+                    </a>
+                  </div>
+
+                  {/* Right: Gift Summary + Copyable Link */}
                   <div className="flex flex-col justify-between gap-3 p-4 sm:col-span-7">
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <p className="font-mono-code text-[10px] font-medium uppercase tracking-wider text-[#f5d6ba]">
                         BloomVibe3D · #{formatTemplateNumber(template.id)}
                       </p>
@@ -231,65 +229,51 @@ export function ShareCustomizerModal({
                     </div>
 
                     <div className="space-y-1.5">
-                      <a
-                        href={shareUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-testid="share-clickable-link"
-                        className="inline-block text-xs font-semibold text-[#ff9bb5] underline decoration-[#f45b84]/70 underline-offset-4 transition hover:text-white"
-                      >
-                        {SHARE_LINK_TEXT}
-                      </a>
+                      <p className="text-[11px] text-[#cbbcc3]">
+                        Ready for WhatsApp, Instagram DMs &amp; texts:
+                      </p>
                       <div
                         data-testid="share-url-preview"
-                        className="truncate rounded-lg border border-white/8 bg-[#0d0910] px-2.5 py-1.5 font-mono-code text-[11px] text-[#e5d9e0]"
+                        className="truncate rounded-lg border border-white/10 bg-[#0b070e] px-2.5 py-1.5 font-mono-code text-[11px] text-[#e5d9e0]"
                       >
                         {shareUrl}
                       </div>
                     </div>
                   </div>
-
-                  {/* Right: High-Contrast Paytm-Style QR Panel */}
-                  <div className="flex flex-col items-center justify-center gap-1.5 border-t border-white/10 bg-white p-3.5 text-center sm:col-span-5 sm:border-l sm:border-t-0">
-                    {qrDataUrl ? (
-                      <img
-                        src={qrDataUrl}
-                        alt={`QR code for ${template.name}`}
-                        className="h-28 w-28 rounded-lg"
-                      />
-                    ) : (
-                      <div className="flex h-28 w-28 items-center justify-center rounded-lg bg-[#f3eff4] text-[10px] font-medium text-[#534357]">
-                        Generating QR…
-                      </div>
-                    )}
-                    <p className="text-[10px] font-semibold tracking-tight text-[#140d18]">
-                      Scan to Open 3D Gift
-                    </p>
-                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 border-t border-white/10 bg-[#140d18]/90 p-3">
+                <div className="grid grid-cols-3 gap-2 border-t border-white/10 bg-[#140d18]/90 p-3">
                   <button
                     type="button"
                     data-testid="copy-rich-link-btn"
                     onClick={handleCopyLink}
-                    className="btn-vibe btn-rose-glow flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-white"
+                    className="btn-vibe btn-rose-glow flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-white"
                   >
                     {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? 'Copied!' : 'Copy Link'}</span>
+                    <span>{copied ? 'Copied!' : 'Copy'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleNativeShare}
-                    className="btn-vibe btn-code-glow flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-[#f5d6ba]"
+                    className="btn-vibe btn-code-glow flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-[#f5d6ba]"
                   >
-                    <span>Share Now</span>
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>Share</span>
                   </button>
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="share-whatsapp-btn"
+                    className="btn-vibe flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-[#25d366]/35 bg-[#25d366]/14 px-2.5 py-2 text-xs font-semibold text-[#9ff4be] hover:bg-[#25d366]/24"
+                  >
+                    <span>WhatsApp</span>
+                  </a>
                 </div>
               </div>
 
               <p className="text-center text-xs leading-relaxed text-[#cbbcc3]">
-                When your partner opens this link, the 6-second slowly blooming 3D bouquet plays live with your question &amp; note.
+                When your partner opens this link, a glowing luxury gift box greets them and unboxes your live 3D bouquet!
               </p>
 
               <button
@@ -299,7 +283,7 @@ export function ShareCustomizerModal({
                 className="btn-vibe btn-code-glow flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-[#f5d6ba]"
               >
                 <Eye className="h-4 w-4" />
-                <span>Preview Receiver&apos;s 6s Slow Bloom</span>
+                <span>Preview Receiver&apos;s Gift Box Reveal</span>
               </button>
 
               <AdSlot slotNumber={8} compact />
