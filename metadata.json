@@ -1,0 +1,6 @@
+{
+  "name": "BloomVibe3D",
+  "description": "Create and share 131 interactive 3D blooming bouquets, uncatchable prank love prompts, and romantic code templates with zero-backend magic links.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

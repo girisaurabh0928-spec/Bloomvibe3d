@@ -1,0 +1,428 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Heart, RotateCcw, Send } from 'lucide-react';
+import type { BloomTemplate, SharePayload } from '../types';
+import { formatTemplateNumber } from '../data/templates';
+import { DEFAULT_EVASION_MESSAGES } from '../data/loveNotes';
+import { computeNextNoPosition } from '../utils/evasion';
+import { playCelebrationChord, playEscapeBoop, startMusicBox, stopMusicBox, unlockAudio } from '../utils/audio';
+import { Bouquet3DViewport } from './Bouquet3DViewport';
+import { triggerConfettiCelebration } from './ParticleBurstOverlay';
+import { AdSlot } from './AdSlot';
+
+interface GiftExperienceModalProps {
+  template: BloomTemplate;
+  payload: SharePayload;
+  isYesLocked: boolean;
+  skipSeal?: boolean;
+  isReceiverLink?: boolean;
+  onClose: () => void;
+  onSendBack: (template: BloomTemplate) => void;
+  onVibe: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onReceiverStep?: (step: number) => void;
+}
+
+export function GiftExperienceModal({
+  template,
+  payload,
+  isYesLocked,
+  skipSeal = false,
+  isReceiverLink = false,
+  onClose,
+  onSendBack,
+  onVibe,
+  onReceiverStep,
+}: GiftExperienceModalProps) {
+  const isUncatchable = template.kind === 'uncatchable';
+  const [stage, setStage] = useState<'sealed' | 'prompt' | 'bloom'>(
+    isReceiverLink || skipSeal ? 'bloom' : isUncatchable ? 'prompt' : 'sealed',
+  );
+  const [yesAccepted, setYesAccepted] = useState(skipSeal || !isUncatchable);
+  const [replayKey, setReplayKey] = useState(0);
+  const [evasionAttempts, setEvasionAttempts] = useState(0);
+  const [yesScale, setYesScale] = useState(1);
+  const [noText, setNoText] = useState(template.noLabel ?? 'No 😅');
+  const [noPos, setNoPos] = useState<{ x: number; y: number } | null>(null);
+
+  const arenaRef = useRef<HTMLDivElement | null>(null);
+  const yesBtnRef = useRef<HTMLButtonElement | null>(null);
+  const noBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const evasionLines = template.evasionMessages ?? DEFAULT_EVASION_MESSAGES;
+  const recipientName = payload.toName.trim() || 'My Love';
+  const senderName = payload.fromName.trim() || 'Someone who adores you';
+  const loveMessage = payload.message.trim() || template.defaultMessage;
+
+  useEffect(() => {
+    onReceiverStep?.(stage === 'sealed' ? 1 : stage === 'prompt' ? 2 : 3);
+    if (stage === 'bloom') {
+      startMusicBox();
+    } else {
+      stopMusicBox();
+    }
+    return () => {
+      stopMusicBox();
+    };
+  }, [stage, onReceiverStep]);
+
+  const handleEscapeNo = useCallback(
+    (e?: React.SyntheticEvent) => {
+      if (e) {
+        if ('preventDefault' in e) e.preventDefault();
+        if ('stopPropagation' in e) e.stopPropagation();
+      }
+      unlockAudio();
+      playEscapeBoop();
+
+      const arena = arenaRef.current;
+      const noBtn = noBtnRef.current;
+      const yesBtn = yesBtnRef.current;
+      if (!arena || !noBtn) return;
+
+      const arenaRect = arena.getBoundingClientRect();
+      const noRect = noBtn.getBoundingClientRect();
+      const yesDomRect = yesBtn?.getBoundingClientRect();
+
+      const result = computeNextNoPosition({
+        containerWidth: Math.max(240, arenaRect.width),
+        containerHeight: Math.max(170, arenaRect.height),
+        buttonWidth: Math.min(180, noRect.width || 110),
+        buttonHeight: noRect.height || 44,
+        yesRect: yesDomRect
+          ? {
+              x: yesDomRect.left - arenaRect.left,
+              y: yesDomRect.top - arenaRect.top,
+              width: yesDomRect.width,
+              height: yesDomRect.height,
+            }
+          : undefined,
+        currentX: noPos?.x,
+        currentY: noPos?.y,
+        attempt: evasionAttempts,
+        messageCount: evasionLines.length,
+        edgePadding: 8,
+      });
+
+      setEvasionAttempts((prev) => prev + 1);
+      setYesScale(result.yesScale);
+      setNoText(evasionLines[result.messageIndex]);
+      setNoPos({ x: result.x, y: result.y });
+    },
+    [evasionAttempts, evasionLines, noPos],
+  );
+
+  const handleAcceptYes = (e: React.MouseEvent<HTMLButtonElement>) => {
+    onVibe(e);
+    unlockAudio();
+    playCelebrationChord();
+    triggerConfettiCelebration();
+    setYesAccepted(true);
+    setStage('bloom');
+    onReceiverStep?.(4);
+  };
+
+  const handleOpenGift = (e: React.MouseEvent<HTMLButtonElement>) => {
+    onVibe(e);
+    unlockAudio();
+    playCelebrationChord();
+    triggerConfettiCelebration();
+    setStage('bloom');
+  };
+
+  const handleReplay = (e: React.MouseEvent<HTMLButtonElement>) => {
+    onVibe(e);
+    setReplayKey((k) => k + 1);
+    playCelebrationChord();
+    onReceiverStep?.(5);
+  };
+
+  const canClose = !isYesLocked || yesAccepted;
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#07040a]/92 p-3 backdrop-blur-xl sm:p-5"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gift-modal-title"
+      data-testid="gift-experience-modal"
+      data-yes-locked={String(isYesLocked && !yesAccepted)}
+    >
+      <div className="animate-modal-3d modal-safe-h flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/14 bg-[#140d18] shadow-2xl">
+        {/* Top bar — ALWAYS visible top-left Back to Templates button from second one */}
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 sm:px-5 sm:py-3">
+          <button
+            type="button"
+            data-testid="back-to-templates-btn"
+            onClick={(e) => {
+              onVibe(e);
+              onClose();
+            }}
+            className="btn-vibe flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl border border-white/14 bg-white/8 px-3 py-1.5 text-xs font-semibold text-[#faf3f5] hover:bg-white/16 whitespace-nowrap"
+          >
+            <span aria-hidden="true">←</span>
+            <span>Back to Templates</span>
+          </button>
+
+          <p className="font-mono-code truncate text-[11px] text-[#f5d6ba]">
+            #{formatTemplateNumber(template.id)} · {template.name}
+          </p>
+
+          {!canClose && (
+            <span className="hidden shrink-0 text-[11px] font-medium text-[#ff9bb5] sm:inline">
+              Tap Yes to unlock
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+          {stage === 'sealed' && (
+            <div className="flex flex-col items-center py-6 text-center">
+              <div
+                className="animate-gentle-float mb-5 flex h-24 w-24 items-center justify-center rounded-3xl border border-[#f5d6ba]/35 shadow-xl"
+                style={{
+                  background: `radial-gradient(circle at 35% 30%, ${template.palette.secondary}, ${template.palette.primary})`,
+                }}
+              >
+                <Heart className="h-11 w-11 fill-white text-white" />
+              </div>
+
+              <p className="text-xs font-medium text-[#f5d6ba]">
+                For {recipientName}
+              </p>
+              <h2
+                id="gift-modal-title"
+                className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl"
+              >
+                A 3D Bloom Is Waiting For You
+              </h2>
+              <p className="mt-2 max-w-sm text-sm text-[#d4c3cb]">
+                {senderName} sent you an animated keepsake bouquet. Tap below to watch it bloom slowly with music.
+              </p>
+
+              <button
+                type="button"
+                onClick={handleOpenGift}
+                className="btn-vibe btn-rose-glow mt-7 flex min-h-[50px] items-center justify-center gap-2 rounded-2xl px-8 py-3 text-sm font-semibold text-white"
+              >
+                <span>Open My 3D Gift</span>
+              </button>
+
+              <div className="mt-7 w-full">
+                <AdSlot slotNumber={10} compact />
+              </div>
+            </div>
+          )}
+
+          {stage === 'prompt' && (
+            <div className="flex flex-col items-center py-4 text-center">
+              <p className="text-xs font-medium text-[#f5d6ba]">
+                A tiny question for {recipientName}
+              </p>
+              <h2
+                id="gift-modal-title"
+                className="font-display mt-2 text-2xl font-semibold tracking-tight text-[#ffd8e2] sm:text-4xl"
+              >
+                {template.headline}
+              </h2>
+              <p className="mt-2 max-w-md text-sm text-[#d4c3cb]">
+                {template.subtitle}
+              </p>
+
+              {/* Evasive button arena */}
+              <div
+                ref={arenaRef}
+                data-testid="yes-lock-arena"
+                className="relative mt-6 flex h-[196px] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#1a1120]/80 p-4"
+              >
+                <button
+                  ref={yesBtnRef}
+                  type="button"
+                  data-testid="yes-lock-yes-btn"
+                  onClick={handleAcceptYes}
+                  style={{ transform: `scale(${yesScale})` }}
+                  className="btn-vibe btn-rose-glow z-10 min-h-[50px] rounded-2xl px-8 py-3 text-base font-semibold text-white"
+                >
+                  {template.yesLabel ?? 'Yes 💖'}
+                </button>
+
+                <button
+                  ref={noBtnRef}
+                  type="button"
+                  data-testid="yes-lock-no-btn"
+                  onPointerEnter={handleEscapeNo}
+                  onPointerDown={handleEscapeNo}
+                  onTouchStart={handleEscapeNo}
+                  onMouseEnter={handleEscapeNo}
+                  onFocus={handleEscapeNo}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleEscapeNo(e);
+                  }}
+                  style={
+                    noPos
+                      ? {
+                          position: 'absolute',
+                          left: `${noPos.x}px`,
+                          top: `${noPos.y}px`,
+                          transition: 'left 180ms cubic-bezier(0.16, 1, 0.3, 1), top 180ms cubic-bezier(0.16, 1, 0.3, 1)',
+                        }
+                      : {
+                          position: 'absolute',
+                          right: '14px',
+                          bottom: '14px',
+                        }
+                  }
+                  className="z-20 min-h-[44px] rounded-xl border border-white/20 bg-[#2a1f32] px-4 py-2 text-xs font-medium text-[#f1e6ec] shadow-lg sm:text-sm whitespace-nowrap"
+                >
+                  {noText}
+                </button>
+              </div>
+
+              {evasionAttempts > 0 && (
+                <p className="mt-3 text-xs font-medium text-[#ff9bb5]">
+                  Attempts to escape: {evasionAttempts} — nice try!
+                </p>
+              )}
+
+              <div className="mt-6 w-full">
+                <AdSlot slotNumber={10} compact />
+              </div>
+            </div>
+          )}
+
+          {stage === 'bloom' && (
+            <div className="space-y-3.5">
+              <Bouquet3DViewport
+                template={template}
+                toName={recipientName}
+                message={loveMessage}
+                fromName={senderName}
+                replaySignal={replayKey}
+                initialElapsed={isReceiverLink ? 0 : 4.2}
+                viewportClassName={
+                  isUncatchable && !yesAccepted
+                    ? 'h-[260px] sm:h-[310px]'
+                    : 'h-[360px] sm:h-[430px]'
+                }
+                showControls
+                showDedication={false}
+              />
+
+              {/* Live simultaneous Yes/No prank question paired directly below the slowly blooming 3D bouquet */}
+              {isUncatchable && !yesAccepted ? (
+                <div
+                  data-testid="live-receiver-question"
+                  className="rounded-2xl border border-[#f45b84]/28 bg-[#1a1120]/85 px-4 py-3.5 text-center"
+                >
+                  <p className="text-[11px] font-medium text-[#f5d6ba]">
+                    A question for {recipientName} while your bouquet blooms ✨
+                  </p>
+                  <h2
+                    id="gift-modal-title"
+                    className="font-display mt-1 text-xl font-semibold tracking-tight text-[#ffd8e2] sm:text-2xl"
+                  >
+                    {template.headline}
+                  </h2>
+
+                  <div
+                    ref={arenaRef}
+                    data-testid="yes-lock-arena"
+                    className="relative mt-3 flex h-[132px] w-full items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-[#120b17]/85 p-3"
+                  >
+                    <button
+                      ref={yesBtnRef}
+                      type="button"
+                      data-testid="yes-lock-yes-btn"
+                      onClick={handleAcceptYes}
+                      style={{ transform: `scale(${yesScale})` }}
+                      className="btn-vibe btn-rose-glow z-10 min-h-[46px] rounded-2xl px-7 py-2.5 text-sm font-semibold text-white sm:text-base"
+                    >
+                      {template.yesLabel ?? 'Yes 💖'}
+                    </button>
+
+                    <button
+                      ref={noBtnRef}
+                      type="button"
+                      data-testid="yes-lock-no-btn"
+                      onPointerEnter={handleEscapeNo}
+                      onPointerDown={handleEscapeNo}
+                      onTouchStart={handleEscapeNo}
+                      onMouseEnter={handleEscapeNo}
+                      onFocus={handleEscapeNo}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleEscapeNo(e);
+                      }}
+                      style={
+                        noPos
+                          ? {
+                              position: 'absolute',
+                              left: `${noPos.x}px`,
+                              top: `${noPos.y}px`,
+                              transition:
+                                'left 180ms cubic-bezier(0.16, 1, 0.3, 1), top 180ms cubic-bezier(0.16, 1, 0.3, 1)',
+                            }
+                          : {
+                              position: 'absolute',
+                              right: '14px',
+                              bottom: '14px',
+                            }
+                      }
+                      className="z-20 min-h-[42px] rounded-xl border border-white/20 bg-[#2a1f32] px-4 py-2 text-xs font-medium text-[#f1e6ec] shadow-lg sm:text-sm whitespace-nowrap"
+                    >
+                      {noText}
+                    </button>
+                  </div>
+
+                  {evasionAttempts > 0 && (
+                    <p className="mt-2 text-xs font-medium text-[#ff9bb5]">
+                      Attempts to escape: {evasionAttempts} — nice try!
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-white/8 bg-[#1a1120]/70 px-4 py-3 text-center">
+                  <p className="font-display text-lg font-semibold text-[#ffd8e2] sm:text-xl">
+                    I Love You So Much, {recipientName} ❤️
+                  </p>
+                  {loveMessage && (
+                    <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-[#e6d7de] sm:text-sm">
+                      {loveMessage}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs font-medium text-[#f5d6ba]">
+                    With love, {senderName}
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={handleReplay}
+                  className="btn-vibe btn-code-glow flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-[#f5d6ba]"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Replay 6s Bloom</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    onVibe(e);
+                    onSendBack(template);
+                  }}
+                  className="btn-vibe btn-rose-glow flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>Send One Back</span>
+                </button>
+              </div>
+
+              <AdSlot slotNumber={10} compact />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

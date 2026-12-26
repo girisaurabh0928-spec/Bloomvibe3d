@@ -1,0 +1,831 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { BloomTemplate } from '../types';
+import { createBotanicalTextures } from './textures';
+import {
+  buildButterflyGroup,
+  buildCoutureWrapGroup,
+  buildSculptedFlowerHead,
+  createBotanicalLeafGeometry,
+  createCrystalVaseGeometry,
+  createSculptedHeartGeometry,
+  createSculptedPetalGeometry,
+  type AnimatedButterfly,
+  type AnimatedPetalPivot,
+  type VesselStyle,
+} from './botanicalGeometry';
+
+export interface BouquetSceneOptions {
+  container: HTMLElement;
+  template: BloomTemplate;
+  vessel?: VesselStyle;
+  showButterflies?: boolean;
+  compact?: boolean;
+  initialElapsed?: number;
+  paused?: boolean;
+  onPhaseChange?: (phase: 'stems' | 'petals' | 'sway') => void;
+  onContextLost?: () => void;
+}
+
+export interface BouquetSceneController {
+  replay: () => void;
+  resetCamera: () => void;
+  setVessel: (vessel: VesselStyle) => void;
+  setShowButterflies: (visible: boolean) => void;
+  setPaused: (paused: boolean) => void;
+  dispose: () => void;
+}
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probeCanvas = document.createElement('canvas');
+    const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+function easeOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - (1 - c) ** 3;
+}
+
+function easeOutBack(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const c1 = 1.12;
+  const c3 = c1 + 1;
+  return 1 + c3 * (c - 1) ** 3 + c1 * (c - 1) ** 2;
+}
+
+export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneController {
+  const { container, template, compact = false } = options;
+  const isSoftwareGl = detectSoftwareWebGL();
+  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  const width = Math.max(240, container.clientWidth || 480);
+  const height = Math.max(200, container.clientHeight || (compact ? 280 : 440));
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: !isSoftwareGl,
+    powerPreference: 'high-performance',
+    alpha: false,
+  });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = !isSoftwareGl;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  renderer.domElement.style.display = 'block';
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+  renderer.domElement.style.touchAction = 'none';
+  renderer.domElement.setAttribute('aria-label', `Interactive 3D bouquet: ${template.name}`);
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+
+  const handleContextLost = (e: Event) => {
+    e.preventDefault();
+    options.onContextLost?.();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+
+  // Rich deep obsidian-velvet backdrop so crimson/gold blooms glow like studio jewelry photography
+  const scene = new THREE.Scene();
+  const bgColor = new THREE.Color(template.palette.bgTo).multiplyScalar(0.52);
+  scene.background = bgColor;
+  scene.fog = new THREE.FogExp2(bgColor, 0.036);
+
+  // Subtle PMREM studio reflections for gold trim, satin bow, dewdrops, and crystal glass — never flooding velvet petals
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  if ('environmentIntensity' in scene) {
+    (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.3;
+  }
+  pmrem.dispose();
+
+  const HERO_FOV = 42;
+  const computeFov = (aspect: number) =>
+    aspect < 0.85 ? Math.min(58, HERO_FOV / Math.max(0.72, aspect * 0.92)) : HERO_FOV;
+  const camera = new THREE.PerspectiveCamera(computeFov(width / height), width / height, 0.1, 40);
+  const defaultCamPos = new THREE.Vector3(0, 1.0, 5.3);
+  const defaultTarget = new THREE.Vector3(0, 0.1, 0);
+  camera.position.copy(defaultCamPos);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(defaultTarget);
+  controls.enableDamping = !isSoftwareGl;
+  controls.dampingFactor = 0.06;
+  controls.enablePan = false;
+  controls.minDistance = 2.4;
+  controls.maxDistance = 8.5;
+  controls.minPolarAngle = 0.2;
+  controls.maxPolarAngle = Math.PI * 0.56;
+  controls.autoRotate = false;
+  controls.update();
+
+  let userDragging = false;
+  let lastDragEndAt = -Infinity;
+  const onControlsStart = () => {
+    userDragging = true;
+    resettingCam = false;
+  };
+  const onControlsEnd = () => {
+    userDragging = false;
+    lastDragEndAt = performance.now();
+  };
+  controls.addEventListener('start', onControlsStart);
+  controls.addEventListener('end', onControlsEnd);
+
+  // Rich velvet 3-point studio lighting rig with luminous rim & warm crown glow
+  const hemiLight = new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.28);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xfff2e0, 1.88);
+  keyLight.position.set(4.2, 6.4, 4.8);
+  if (!isSoftwareGl) {
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -3.4;
+    keyLight.shadow.camera.right = 3.4;
+    keyLight.shadow.camera.top = 4.2;
+    keyLight.shadow.camera.bottom = -1.2;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+  }
+  scene.add(keyLight);
+
+  // Crisp rose-champagne rim backlight carving glowing edges around curved velvet petals
+  const rimLight = new THREE.DirectionalLight(0xffb4c8, 1.85);
+  rimLight.position.set(-4.5, 4.0, -3.8);
+  scene.add(rimLight);
+
+  // Subtle colored accent light warming petals from within while preserving deep velvet shadows
+  const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.58, 6.0, 1.9);
+  fillLight.position.set(0.25, 2.55, 1.9);
+  scene.add(fillLight);
+
+  // Secondary warm golden crown kiss light for sparkling highlights on dewdrops & ribbon
+  const crownGlow = new THREE.PointLight(new THREE.Color(template.palette.accent), 0.42, 5.0, 1.9);
+  crownGlow.position.set(-0.4, 2.9, 1.2);
+  scene.add(crownGlow);
+
+  // Procedural PBR textures
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const textures = createBotanicalTextures(maxAniso);
+
+  // Normalized stage group so the full glowing bouquet (ribbon bow/vase foot → top petals → heart → butterflies) fills the stage centered around target (0, 0.1, 0)
+  const stageGroup = new THREE.Group();
+  stageGroup.scale.setScalar(0.88);
+  stageGroup.position.y = -1.16;
+  scene.add(stageGroup);
+
+  // Seamless dark radial spotlight studio floor (ZERO hard horizon disc edge!)
+  const floorGeo = new THREE.PlaneGeometry(7.2, 7.2);
+  const floorMat = new THREE.MeshBasicMaterial({
+    map: textures.studioFloor,
+    transparent: true,
+    depthWrite: false,
+  });
+  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+  floorMesh.rotation.x = -Math.PI / 2;
+  floorMesh.position.y = 0.0;
+  stageGroup.add(floorMesh);
+
+  // Grounded contact shadow directly under wrap base / vase foot
+  const shadowGeo = new THREE.PlaneGeometry(2.6, 2.6);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: textures.contactShadow,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.008;
+  stageGroup.add(contactShadow);
+
+  // Root bouquet group for gentle organic wind-sway breathing
+  const bouquetRoot = new THREE.Group();
+  stageGroup.add(bouquetRoot);
+
+  const isPlushRose =
+    template.flowerType === 'rose' ||
+    template.flowerType === 'peony' ||
+    template.flowerType === 'camellia' ||
+    template.flowerType === 'heart';
+
+  // Shared PBR botanical materials
+  const petalGeo = createSculptedPetalGeometry(
+    template.flowerType === 'heart' ? 'rose' : template.flowerType,
+    template.palette.primary,
+    template.palette.secondary,
+    template.palette.accent,
+  );
+  const leafGeo = createBotanicalLeafGeometry();
+
+  const petalMat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: isPlushRose ? 0.72 : 0.56,
+    roughnessMap: textures.petalRoughness,
+    metalness: 0.03,
+    bumpMap: textures.petalBump,
+    bumpScale: 0.03,
+    sheen: isPlushRose ? 0.38 : 0.34,
+    sheenRoughness: isPlushRose ? 0.62 : 0.52,
+    sheenColor: new THREE.Color(template.palette.secondary),
+    emissive: new THREE.Color(template.palette.primary),
+    emissiveIntensity: 0.06,
+    side: THREE.DoubleSide,
+  });
+
+  // Deeper rich velvet material for inner spiral bud petals with subtle inner ember glow
+  const innerPetalMat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    color: new THREE.Color(0x8e8e8e),
+    roughness: 0.84,
+    roughnessMap: textures.petalRoughness,
+    metalness: 0.03,
+    bumpMap: textures.petalBump,
+    bumpScale: 0.034,
+    sheen: 0.24,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(template.palette.primary),
+    emissive: new THREE.Color(template.palette.primary),
+    emissiveIntensity: 0.03,
+    side: THREE.DoubleSide,
+  });
+
+  const leafMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(template.palette.stem).multiplyScalar(0.58),
+    roughness: 0.42,
+    metalness: 0.04,
+    clearcoat: 0.34,
+    clearcoatRoughness: 0.36,
+    bumpMap: textures.leafBump,
+    bumpScale: 0.026,
+    side: THREE.DoubleSide,
+  });
+
+  const stemMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(template.palette.stem).multiplyScalar(0.52),
+    roughness: 0.65,
+    metalness: 0.04,
+  });
+
+  const dewMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.03,
+    metalness: 0.06,
+    transmission: isSoftwareGl ? 0 : 0.94,
+    ior: 1.33,
+    thickness: 0.18,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: isSoftwareGl ? 0.78 : 0.98,
+  });
+
+  const stamenMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(template.palette.accent),
+    emissive: new THREE.Color(template.palette.accent),
+    emissiveIntensity: 1.15,
+    roughness: 0.22,
+    metalness: 0.35,
+  });
+
+  // --- Vessels: Fluted Crystal Glass Amphora Vase vs. Couture Parisian Gold-Trimmed Wrap + Bow ---
+  const crystalGroup = new THREE.Group();
+  const crystalGeo = createCrystalVaseGeometry();
+  const crystalMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4edff,
+    roughness: 0.05,
+    metalness: 0.06,
+    transmission: isSoftwareGl ? 0 : 0.92,
+    ior: 1.54,
+    thickness: 0.9,
+    attenuationColor: new THREE.Color(template.palette.secondary),
+    attenuationDistance: 2.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    transparent: true,
+    opacity: isSoftwareGl ? 0.34 : 0.98,
+    depthWrite: false,
+  });
+  const crystalMesh = new THREE.Mesh(crystalGeo, crystalMat);
+  crystalMesh.renderOrder = 5;
+  crystalGroup.add(crystalMesh);
+
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xebd0a8,
+    roughness: 0.18,
+    metalness: 0.95,
+    clearcoat: 0.6,
+  });
+  const vaseRim = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.02, 12, 44), goldMat);
+  vaseRim.rotation.x = Math.PI / 2;
+  vaseRim.position.y = 1.65;
+  crystalGroup.add(vaseRim);
+
+  const vaseFoot = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.016, 10, 44), goldMat);
+  vaseFoot.rotation.x = Math.PI / 2;
+  vaseFoot.position.y = 0.02;
+  crystalGroup.add(vaseFoot);
+
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(template.palette.secondary).lerp(new THREE.Color(0x88ccee), 0.62),
+    roughness: 0.08,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), waterMat);
+  waterDisc.rotation.x = -Math.PI / 2;
+  waterDisc.position.y = 0.9;
+  crystalGroup.add(waterDisc);
+
+  const coutureWrap = buildCoutureWrapGroup(template.palette, textures);
+  const silkGroup = coutureWrap.group;
+
+  bouquetRoot.add(crystalGroup, silkGroup);
+
+  const applyVessel = (v: VesselStyle) => {
+    crystalGroup.visible = v === 'crystal';
+    silkGroup.visible = v === 'silk';
+  };
+  applyVessel(options.vessel ?? (Number(template.id) % 2 === 0 ? 'crystal' : 'silk'));
+
+  // --- Sculpted Stems, Serrated Leaves & Tight Parisian Dome Crown ---
+  const stemEntries: Array<{
+    mesh: THREE.Mesh;
+    head: THREE.Group;
+    leafMeshes: THREE.Mesh[];
+    delay: number;
+  }> = [];
+  const allPetals: AnimatedPetalPivot[] = [];
+  const bloomArrangementCount = Math.min(9, Math.max(7, template.stemCount));
+
+  // Sculpted Parisian florist dome: 1 elevated hero + 4 mid crown + 4 angled outer collar
+  const stemSpecs: Array<{
+    x: number;
+    y: number;
+    z: number;
+    scale: number;
+    tiltX: number;
+    tiltZ: number;
+  }> = [
+    { x: 0, y: 2.34, z: 0.16, scale: 0.96, tiltX: 0.28, tiltZ: 0 },
+  ];
+  const outerCount = bloomArrangementCount - 1;
+  for (let i = 0; i < outerCount; i += 1) {
+    const angle = (i / outerCount) * Math.PI * 2 + 0.35;
+    const isUpper = i % 2 === 0;
+    const radius = isUpper ? 0.62 : 0.9;
+    const y = isUpper ? 2.14 + (i % 3) * 0.05 : 1.88 + (i % 2) * 0.05;
+    const zBias = Math.sin(angle) > 0 ? 0.08 : -0.02;
+    stemSpecs.push({
+      x: Math.cos(angle) * radius,
+      y,
+      z: Math.sin(angle) * radius * 0.88 + zBias,
+      scale: isUpper ? 0.82 : 0.74,
+      tiltX: Math.sin(angle) * 0.64 + 0.12,
+      tiltZ: -Math.cos(angle) * 0.64,
+    });
+  }
+
+  let heartMesh: THREE.Mesh | null = null;
+  if (template.flowerType === 'heart') {
+    const heartGeo = createSculptedHeartGeometry();
+    const heartMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(template.palette.primary),
+      emissive: new THREE.Color(template.palette.primary),
+      emissiveIntensity: 0.24,
+      roughness: 0.18,
+      metalness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      sheen: 0.65,
+      sheenColor: new THREE.Color(template.palette.accent),
+    });
+    heartMesh = new THREE.Mesh(heartGeo, heartMat);
+    heartMesh.position.set(0, 2.48, 0.2);
+    heartMesh.scale.setScalar(0.84);
+    heartMesh.castShadow = !isSoftwareGl;
+    bouquetRoot.add(heartMesh);
+  }
+
+  stemSpecs.forEach((spec, idx) => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(spec.x * 0.08, 0.22, spec.z * 0.08),
+      new THREE.Vector3(spec.x * 0.22, 0.98, spec.z * 0.22),
+      new THREE.Vector3(spec.x * 0.68, spec.y * 0.74, spec.z * 0.68),
+      new THREE.Vector3(spec.x, spec.y - 0.06, spec.z),
+    ]);
+    const tubeGeo = new THREE.TubeGeometry(curve, 18, idx === 0 ? 0.036 : 0.028, 8, false);
+    const stemMesh = new THREE.Mesh(tubeGeo, stemMat);
+    stemMesh.castShadow = !isSoftwareGl;
+    bouquetRoot.add(stemMesh);
+
+    // Sculpted dark emerald serrated leaves tucked right under the outer flower dome
+    const leafMeshes: THREE.Mesh[] = [];
+    const leafSpots = idx === 0 ? [] : idx % 2 === 0 ? [0.68] : [0.64, 0.76];
+    leafSpots.forEach((u, li) => {
+      const pt = curve.getPoint(u);
+      const leaf = new THREE.Mesh(leafGeo, leafMat);
+      leaf.position.copy(pt);
+      const sideAngle = Math.atan2(spec.x, spec.z) + (li === 0 ? 0.55 : -0.65);
+      leaf.rotation.set(0.96, sideAngle, 0.14);
+      leaf.scale.setScalar(0.72);
+      leaf.castShadow = !isSoftwareGl;
+      bouquetRoot.add(leaf);
+      leafMeshes.push(leaf);
+    });
+
+    const headResult = buildSculptedFlowerHead({
+      flowerType: template.flowerType === 'heart' ? 'rose' : template.flowerType,
+      palette: template.palette,
+      petalGeo,
+      petalMat,
+      innerPetalMat,
+      sepalMat: leafMat,
+      dewMat,
+      stamenMat,
+      scale: template.flowerType === 'heart' ? spec.scale * 0.56 : spec.scale,
+      petalCount: template.petalCount,
+      heroIndex: idx,
+    });
+    headResult.group.position.set(
+      template.flowerType === 'heart' && idx === 0 ? 0.54 : spec.x,
+      template.flowerType === 'heart' && idx === 0 ? 2.02 : spec.y,
+      template.flowerType === 'heart' && idx === 0 ? 0.44 : spec.z,
+    );
+    headResult.group.rotation.set(spec.tiltX, idx * 0.85, spec.tiltZ);
+    bouquetRoot.add(headResult.group);
+
+    allPetals.push(...headResult.petals);
+    stemEntries.push({
+      mesh: stemMesh,
+      head: headResult.group,
+      leafMeshes,
+      delay: idx * 0.07,
+    });
+  });
+
+  // --- Animated 3D Fluttering Butterflies ---
+  const butterflyGroup = new THREE.Group();
+  const butterflies: AnimatedButterfly[] = [
+    buildButterflyGroup(template.palette.accent, template.palette.secondary, 0),
+    buildButterflyGroup(template.palette.primary, template.palette.accent, 1),
+  ];
+  // Keep orbiting butterflies inside comfortable vertical headroom of hero camera frustum
+  butterflies[0].heightBase = 2.24;
+  butterflies[1].heightBase = 2.52;
+  butterflies.forEach((b) => butterflyGroup.add(b.group));
+  butterflyGroup.visible = options.showButterflies ?? true;
+  stageGroup.add(butterflyGroup);
+
+  // --- Glowing Bokeh Pollen / Firefly Trails (THREE.Points) ---
+  const pointCount = compact ? 48 : 88;
+  const pPos = new Float32Array(pointCount * 3);
+  const pBase = new Float32Array(pointCount * 3);
+  const pColor = new Float32Array(pointCount * 3);
+  const cGold = new THREE.Color(template.palette.accent);
+  const cRose = new THREE.Color(template.palette.primary);
+  const cMix = new THREE.Color();
+
+  for (let i = 0; i < pointCount; i += 1) {
+    const r = 0.85 + Math.random() * 2.1;
+    const theta = Math.random() * Math.PI * 2;
+    const y = 0.6 + Math.random() * 3.1;
+    const x = Math.cos(theta) * r;
+    const z = Math.sin(theta) * r;
+    pPos[i * 3] = x;
+    pPos[i * 3 + 1] = y;
+    pPos[i * 3 + 2] = z;
+    pBase[i * 3] = x;
+    pBase[i * 3 + 1] = y;
+    pBase[i * 3 + 2] = z;
+    cMix.lerpColors(cGold, cRose, Math.random() * 0.55);
+    pColor[i * 3] = cMix.r;
+    pColor[i * 3 + 1] = cMix.g;
+    pColor[i * 3 + 2] = cMix.b;
+  }
+
+  const particleGeo = new THREE.BufferGeometry();
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  particleGeo.setAttribute('color', new THREE.BufferAttribute(pColor, 3));
+
+  // Soft radial luminous aura sprite behind bouquet crown so glow pops vividly on both GPU & SwiftShader
+  const auraMat = new THREE.SpriteMaterial({
+    map: textures.bokehSprite,
+    color: new THREE.Color(template.palette.primary),
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const auraSprite = new THREE.Sprite(auraMat);
+  auraSprite.position.set(0, 2.05, -0.55);
+  auraSprite.scale.set(4.1, 4.1, 1);
+  stageGroup.add(auraSprite);
+
+  const particleMat = new THREE.PointsMaterial({
+    size: compact ? 0.17 : 0.22,
+    map: textures.bokehSprite,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const pollenPoints = new THREE.Points(particleGeo, particleMat);
+  stageGroup.add(pollenPoints);
+
+  // --- Post-Processing: EffectComposer + Dazzling Luxurious UnrealBloomPass ---
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(Math.max(1, width / 2), Math.max(1, height / 2)),
+    0.4, // lush luminous glow on golden stamens, dewdrops, ribbon & fireflies without washing out red petals
+    0.54,
+    0.74,
+  );
+  composer.addPass(bloomPass);
+  renderer.compile(scene, camera);
+
+  // Animation state
+  const initialElapsedMs = Math.max(0, (options.initialElapsed ?? 0) * 1000);
+  let startTime = performance.now() - initialElapsedMs;
+  let lastFrameAt = performance.now();
+  let lastPhase: 'stems' | 'petals' | 'sway' =
+    initialElapsedMs < 2000 ? 'stems' : initialElapsedMs < 4500 ? 'petals' : 'sway';
+  let frameId = 0;
+  let disposed = false;
+  let paused = Boolean(options.paused);
+  let pausedAt = 0;
+  const _targetCam = new THREE.Vector3();
+  let resettingCam = false;
+  const MAX_SWAY_RAD = THREE.MathUtils.degToRad(15);
+
+  const afterDraw = (cb: () => void) => {
+    try {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush?.();
+      if (!sync) {
+        frameId = window.setTimeout(cb, 85);
+        return;
+      }
+      const poll = () => {
+        if (disposed) {
+          gl.deleteSync(sync);
+          return;
+        }
+        const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (status === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 8);
+        } else {
+          gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 85);
+        }
+      };
+      frameId = window.setTimeout(poll, 8);
+    } catch {
+      frameId = window.setTimeout(cb, 90);
+    }
+  };
+
+  const renderOnce = (now: number) => {
+    const elapsed = prefersReduced ? 6.2 : (now - startTime) / 1000;
+    const phase: 'stems' | 'petals' | 'sway' =
+      elapsed < 2.0 ? 'stems' : elapsed < 4.5 ? 'petals' : 'sway';
+    if (phase !== lastPhase) {
+      lastPhase = phase;
+      options.onPhaseChange?.(phase);
+    }
+
+    const stemGlobal = easeOutCubic(elapsed / 2.0);
+    for (let i = 0; i < stemEntries.length; i += 1) {
+      const entry = stemEntries[i];
+      const lp = easeOutCubic((elapsed - entry.delay) / 1.85);
+      entry.mesh.scale.set(1, Math.max(0.01, lp), 1);
+      entry.head.visible = lp > 0.35;
+      const headScale = easeOutBack((elapsed - 0.8 - entry.delay) / 1.65);
+      entry.head.scale.setScalar(
+        Math.max(0.01, headScale) *
+          (stemSpecs[i]?.scale ?? 1) *
+          (template.flowerType === 'heart' ? 0.56 : 1),
+      );
+      entry.leafMeshes.forEach((leaf, li) => {
+        const leafP = easeOutCubic((elapsed - 0.45 - entry.delay - li * 0.1) / 1.2);
+        leaf.scale.setScalar(Math.max(0.01, leafP * 0.72));
+      });
+    }
+
+    for (let i = 0; i < allPetals.length; i += 1) {
+      const p = allPetals[i];
+      const openT = easeOutCubic((elapsed - 1.4 - p.delay) / 2.35);
+      const breathe = elapsed > 3.6 ? Math.sin(elapsed * 1.35 + p.phaseOffset) * 0.025 : 0;
+      p.pivot.rotation.x = p.closedTilt + (p.openTilt - p.closedTilt) * openT + breathe;
+    }
+
+    if (heartMesh) {
+      const hBloom = easeOutBack((elapsed - 0.8) / 1.8);
+      const pulse = 1 + Math.sin(elapsed * 2.2) * 0.036;
+      heartMesh.scale.setScalar(Math.max(0.01, hBloom) * 0.84 * pulse);
+      heartMesh.rotation.y = Math.sin(elapsed * 0.6) * 0.25;
+    }
+
+    const dt = Math.min(0.08, Math.max(0.001, (now - lastFrameAt) / 1000));
+    lastFrameAt = now;
+
+    // Gentle ±15° horizontal idle auto-sway around exact hero front angle
+    const swayY = prefersReduced ? 0 : Math.sin(elapsed * 0.62) * MAX_SWAY_RAD * (userDragging ? 0.15 : 1);
+    bouquetRoot.rotation.y = swayY;
+    bouquetRoot.rotation.z = Math.sin(elapsed * 0.82) * 0.024 * stemGlobal;
+    bouquetRoot.rotation.x = Math.cos(elapsed * 0.58) * 0.014 * stemGlobal;
+
+    if (butterflyGroup.visible) {
+      for (const b of butterflies) {
+        const ang = elapsed * b.orbitSpeed + b.phase;
+        b.group.position.set(
+          Math.cos(ang) * b.orbitRadius,
+          b.heightBase + Math.sin(elapsed * 1.6 + b.phase) * 0.2,
+          Math.sin(ang) * b.orbitRadius * 0.78,
+        );
+        b.group.rotation.y = -ang;
+        const flap = Math.sin(elapsed * b.flapSpeed) * 0.92;
+        b.leftWing.rotation.z = flap;
+        b.rightWing.rotation.z = -flap;
+      }
+    }
+
+    const posAttr = particleGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pointCount; i += 1) {
+      const bx = pBase[i * 3];
+      const by = pBase[i * 3 + 1];
+      const bz = pBase[i * 3 + 2];
+      const driftY = ((by + elapsed * 0.14 + i * 0.03) % 2.8) + 0.35;
+      posAttr.setXYZ(
+        i,
+        bx + Math.sin(elapsed * 0.7 + i) * 0.12,
+        driftY,
+        bz + Math.cos(elapsed * 0.55 + i) * 0.12,
+      );
+    }
+    posAttr.needsUpdate = true;
+    pollenPoints.rotation.y = elapsed * 0.045;
+
+    // Smoothly damp camera back toward hero front 3/4 framing after user releases drag
+    const shouldReturn =
+      resettingCam ||
+      (!userDragging && lastDragEndAt > 0 && now - lastDragEndAt > 1100);
+    if (shouldReturn) {
+      const alpha = 1 - Math.exp(-dt * (resettingCam ? 3.2 : 1.7));
+      camera.position.lerp(_targetCam.copy(defaultCamPos), alpha);
+      controls.target.lerp(defaultTarget, alpha);
+      if (camera.position.distanceTo(defaultCamPos) < 0.015) {
+        camera.position.copy(defaultCamPos);
+        controls.target.copy(defaultTarget);
+        resettingCam = false;
+        if (!resettingCam) {
+          lastDragEndAt = -Infinity;
+        }
+      }
+    }
+
+    controls.update();
+    if (composer) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
+  };
+
+  const tick = (now = performance.now()) => {
+    if (disposed || paused) return;
+    renderOnce(now);
+    if (isSoftwareGl) {
+      afterDraw(() => tick(performance.now()));
+    } else {
+      frameId = window.requestAnimationFrame(tick);
+    }
+  };
+
+  const ro = new ResizeObserver((entries) => {
+    if (disposed) return;
+    const entry = entries[0];
+    if (!entry) return;
+    const nw = Math.max(200, Math.floor(entry.contentRect.width));
+    const nh = Math.max(180, Math.floor(entry.contentRect.height));
+    const nextAspect = nw / nh;
+    camera.fov = computeFov(nextAspect);
+    camera.aspect = nextAspect;
+    camera.updateProjectionMatrix();
+    renderer.setSize(nw, nh);
+    composer?.setSize(nw, nh);
+    bloomPass?.resolution.set(Math.max(1, nw / 2), Math.max(1, nh / 2));
+    if (paused) {
+      renderOnce(pausedAt || performance.now());
+    }
+  });
+  ro.observe(container);
+
+  options.onPhaseChange?.(lastPhase);
+  renderOnce(performance.now());
+  if (!paused) {
+    if (isSoftwareGl) {
+      afterDraw(() => tick(performance.now()));
+    } else {
+      frameId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  return {
+    replay: () => {
+      startTime = performance.now();
+      lastPhase = 'stems';
+      options.onPhaseChange?.('stems');
+      if (paused) {
+        renderOnce(performance.now());
+      }
+    },
+    resetCamera: () => {
+      resettingCam = true;
+      lastDragEndAt = -Infinity;
+    },
+    setVessel: (v: VesselStyle) => {
+      applyVessel(v);
+      if (paused) {
+        renderOnce(pausedAt || performance.now());
+      }
+    },
+    setShowButterflies: (visible: boolean) => {
+      butterflyGroup.visible = visible;
+      if (paused) {
+        renderOnce(pausedAt || performance.now());
+      }
+    },
+    setPaused: (nextPaused: boolean) => {
+      if (disposed || paused === nextPaused) return;
+      paused = nextPaused;
+      if (paused) {
+        pausedAt = performance.now();
+        window.cancelAnimationFrame(frameId);
+        window.clearTimeout(frameId);
+      } else {
+        const pauseDuration = pausedAt > 0 ? performance.now() - pausedAt : 0;
+        startTime += pauseDuration;
+        lastFrameAt = performance.now();
+        tick(performance.now());
+      }
+    },
+    dispose: () => {
+      disposed = true;
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
+      ro.disconnect();
+      controls.removeEventListener('start', onControlsStart);
+      controls.removeEventListener('end', onControlsEnd);
+      controls.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      textures.dispose();
+      envTex.dispose();
+      petalGeo.dispose();
+      leafGeo.dispose();
+      crystalGeo.dispose();
+      shadowGeo.dispose();
+      floorGeo.dispose();
+      particleGeo.dispose();
+      petalMat.dispose();
+      innerPetalMat.dispose();
+      leafMat.dispose();
+      stemMat.dispose();
+      dewMat.dispose();
+      stamenMat.dispose();
+      crystalMat.dispose();
+      goldMat.dispose();
+      waterMat.dispose();
+      shadowMat.dispose();
+      floorMat.dispose();
+      auraMat.dispose();
+      particleMat.dispose();
+      for (const d of coutureWrap.disposables) d.dispose();
+      composer?.dispose();
+      renderer.dispose();
+    },
+  };
+}
