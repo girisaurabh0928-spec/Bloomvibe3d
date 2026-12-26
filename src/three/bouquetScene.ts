@@ -77,7 +77,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const height = Math.max(200, container.clientHeight || (compact ? 280 : 440));
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isSoftwareGl,
+    antialias: true,
     powerPreference: 'high-performance',
     alpha: false,
   });
@@ -146,12 +146,19 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const onControlsStart = () => {
     userDragging = true;
     resettingCam = false;
+    adaptiveDpi.markMotion();
+  };
+  const onControlsChange = () => {
+    if (userDragging) {
+      adaptiveDpi.markMotion();
+    }
   };
   const onControlsEnd = () => {
     userDragging = false;
     lastDragEndAt = performance.now();
   };
   controls.addEventListener('start', onControlsStart);
+  controls.addEventListener('change', onControlsChange);
   controls.addEventListener('end', onControlsEnd);
 
   // Rich velvet 3-point studio lighting rig with luminous rim & warm crown glow
@@ -508,7 +515,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   stageGroup.add(butterflyGroup);
 
   // --- Glowing Bokeh Pollen / Firefly Trails (THREE.Points) ---
-  const pointCount = compact ? 48 : 88;
+  const pointCount = Math.max(16, Math.round((compact ? 48 : 88) * adaptiveDpi.getParticleFactor()));
   const pPos = new Float32Array(pointCount * 3);
   const pBase = new Float32Array(pointCount * 3);
   const pColor = new Float32Array(pointCount * 3);
@@ -564,7 +571,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const pollenPoints = new THREE.Points(particleGeo, particleMat);
   stageGroup.add(pollenPoints);
 
-  // --- Post-Processing: High-Precision HalfFloat EffectComposer + UnrealBloomPass ---
+  // --- Post-Processing: High-Precision MSAA HalfFloat EffectComposer + UnrealBloomPass ---
   const composerTarget = new THREE.WebGLRenderTarget(
     Math.max(1, Math.round(width * curDpr)),
     Math.max(1, Math.round(height * curDpr)),
@@ -572,6 +579,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
+      samples: isSoftwareGl ? 0 : 4,
     },
   );
   const composer = new EffectComposer(renderer, composerTarget);
@@ -673,11 +681,11 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     const dt = Math.min(0.08, Math.max(0.001, (now - lastFrameAt) / 1000));
     lastFrameAt = now;
 
-    // Gentle ±15° horizontal idle auto-sway around exact hero front angle
-    const swayY = prefersReduced ? 0 : Math.sin(elapsed * 0.62) * MAX_SWAY_RAD * (userDragging ? 0.15 : 1);
-    bouquetRoot.rotation.y = swayY;
-    bouquetRoot.rotation.z = Math.sin(elapsed * 0.82) * 0.024 * stemGlobal;
-    bouquetRoot.rotation.x = Math.cos(elapsed * 0.58) * 0.014 * stemGlobal;
+    // Continuous graceful 360° live auto-rotation + organic breeze sway
+    const autoRotateY = prefersReduced ? 0 : elapsed * 0.28 * (userDragging ? 0.15 : 1);
+    bouquetRoot.rotation.y = autoRotateY;
+    bouquetRoot.rotation.z = Math.sin(elapsed * 0.82) * 0.026 * stemGlobal;
+    bouquetRoot.rotation.x = Math.cos(elapsed * 0.58) * 0.016 * stemGlobal;
 
     if (butterflyGroup.visible) {
       for (const b of butterflies) {
@@ -837,6 +845,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       ro.disconnect();
       unsubAdaptiveDpi();
       controls.removeEventListener('start', onControlsStart);
+      controls.removeEventListener('change', onControlsChange);
       controls.removeEventListener('end', onControlsEnd);
       controls.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);

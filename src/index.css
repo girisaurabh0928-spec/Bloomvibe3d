@@ -40,6 +40,7 @@
   button,
   a {
     touch-action: manipulation;
+    will-change: transform;
   }
 
   input,
@@ -103,6 +104,11 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 427px;
   contain: layout paint;
+}
+
+.section-perf-contain {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 620px;
 }
 
 .btn-vibe {

@@ -1,16 +1,26 @@
 /**
- * Adaptive 8K Super-Sampling controller.
+ * Adaptive Device-Tier GPU Scaling controller.
  *
- * Uses ultra-sharp high-DPI (up to 3.5x) while viewing or interacting with a bouquet,
- * and steps down resolution during active wheel/touch scrolling to maintain 60fps.
+ * Automatically detects low-memory/mobile devices (hardwareConcurrency <= 4 or mobile UA)
+ * and dynamically steps pixelRatio to 1.25 during active motion (scroll, wheel, touch, or drag),
+ * stepping back up to 2.0 when idle for ultra-crisp stills at locked 60fps.
  */
 
-type AdaptiveListener = (scrolling: boolean, dpr: number) => void;
+type AdaptiveListener = (inMotion: boolean, dpr: number) => void;
 
-const SCROLL_IDLE_DELAY_MS = 180;
+const MOTION_IDLE_DELAY_MS = 180;
+
+export function detectLowTierDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const cores = navigator.hardwareConcurrency || 8;
+  const ua = navigator.userAgent || '';
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const deviceMem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+  return cores <= 4 || isMobileUa || deviceMem <= 4;
+}
 
 class AdaptiveDpiController {
-  private scrolling = false;
+  private inMotion = false;
   private idleTimer: number | null = null;
   private listeners = new Set<AdaptiveListener>();
   private attached = false;
@@ -19,45 +29,55 @@ class AdaptiveDpiController {
     if (this.attached || typeof window === 'undefined') return;
     this.attached = true;
 
-    const onScrollActivity = () => {
-      const wasScrolling = this.scrolling;
-      this.scrolling = true;
-
-      if (this.idleTimer !== null) {
-        window.clearTimeout(this.idleTimer);
-      }
-
-      if (!wasScrolling) {
-        this.notify();
-      }
-
-      this.idleTimer = window.setTimeout(() => {
-        this.idleTimer = null;
-        if (this.scrolling) {
-          this.scrolling = false;
-          this.notify();
-        }
-      }, SCROLL_IDLE_DELAY_MS);
+    const onActivity = () => {
+      this.markMotion();
     };
 
-    window.addEventListener('scroll', onScrollActivity, { passive: true });
-    window.addEventListener('wheel', onScrollActivity, { passive: true });
-    window.addEventListener('touchmove', onScrollActivity, { passive: true });
+    window.addEventListener('scroll', onActivity, { passive: true });
+    window.addEventListener('wheel', onActivity, { passive: true });
+    window.addEventListener('touchmove', onActivity, { passive: true });
   }
 
-  public getTargetDpr(isSoftwareGl = false): number {
+  public markMotion() {
+    const wasInMotion = this.inMotion;
+    this.inMotion = true;
+
+    if (this.idleTimer !== null) {
+      globalThis.clearTimeout(this.idleTimer);
+    }
+
+    if (!wasInMotion) {
+      this.notify();
+    }
+
+    this.idleTimer = globalThis.setTimeout(() => {
+      this.idleTimer = null;
+      if (this.inMotion) {
+        this.inMotion = false;
+        this.notify();
+      }
+    }, MOTION_IDLE_DELAY_MS) as unknown as number;
+  }
+
+  public isLowTier(): boolean {
+    return detectLowTierDevice();
+  }
+
+  public getParticleFactor(): number {
+    return this.isLowTier() ? 0.5 : 1;
+  }
+
+  public getTargetDpr(_isSoftwareGl = false): number {
     const base = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    if (this.scrolling) {
+    if (this.inMotion) {
+      // Dynamic 1.25 DPR during active scroll/drag motion on capable/low-tier displays
       return Math.min(base, 1.25);
     }
-    if (isSoftwareGl) {
-      return Math.min(base * 1.5, 2.25);
-    }
-    return Math.min(base * 1.5, 3.5);
+    return Math.min(base, 2);
   }
 
   public isScrolling(): boolean {
-    return this.scrolling;
+    return this.inMotion;
   }
 
   public subscribe(listener: AdaptiveListener): () => void {
@@ -71,7 +91,7 @@ class AdaptiveDpiController {
   private notify() {
     const dpr = this.getTargetDpr(false);
     for (const listener of this.listeners) {
-      listener(this.scrolling, dpr);
+      listener(this.inMotion, dpr);
     }
   }
 }

@@ -23,6 +23,38 @@ export interface AnimatedButterfly {
   flapSpeed: number;
 }
 
+// Singleton shared geometry/material pools reused across all 131 bouquets in RAM
+let sharedWrapGeos: {
+  lowerGeo: THREE.LatheGeometry;
+  tissueGeo: THREE.LatheGeometry;
+  fans: Array<{ rotY: number; sheetGeo: THREE.BufferGeometry; trimGeo: THREE.TubeGeometry }>;
+} | null = null;
+
+let sharedBowGeos: {
+  bandGeo: THREE.CylinderGeometry;
+  knotGeo: THREE.BoxGeometry;
+  sideGeos: Array<{
+    upperLoopGeo: THREE.BufferGeometry;
+    lowerLoopGeo: THREE.BufferGeometry;
+    tailGeo: THREE.BufferGeometry;
+  }>;
+} | null = null;
+
+let sharedHeadGeos: {
+  sepalGeo: THREE.ConeGeometry;
+  cupGeo: THREE.SphereGeometry;
+  antherGeo: THREE.SphereGeometry;
+  heartCoreGeo: THREE.SphereGeometry;
+  dewGeo: THREE.SphereGeometry;
+  stamenDomes: Map<string, THREE.SphereGeometry>;
+} | null = null;
+
+let sharedButterflyAssets: {
+  bodyGeo: THREE.CapsuleGeometry;
+  bodyMat: THREE.MeshStandardMaterial;
+  wingGeo: THREE.ShapeGeometry;
+} | null = null;
+
 /**
  * Generates a flat, wide satin ribbon BufferGeometry swept cleanly along a 3D curve
  * with a gentle convex cross-section so it catches rich silky specular highlights.
@@ -474,82 +506,86 @@ export function buildCoutureWrapGroup(
 
   disposables.push(outerMat, goldMat, tissueMat);
 
-  // Tapered cinched lower stem handle sleeve
-  const lowerPts = [
-    new THREE.Vector2(0.0, 0.03),
-    new THREE.Vector2(0.15, 0.14),
-    new THREE.Vector2(0.24, 0.56),
-    new THREE.Vector2(0.215, 0.96), // snug waist where satin ribbon collar hugs
-    new THREE.Vector2(0.46, 1.38),
-    new THREE.Vector2(0.74, 1.62),
-  ];
-  const lowerGeo = new THREE.LatheGeometry(lowerPts, 48);
-  const lowerMesh = new THREE.Mesh(lowerGeo, outerMat);
+  if (!sharedWrapGeos) {
+    // Tapered cinched lower stem handle sleeve
+    const lowerPts = [
+      new THREE.Vector2(0.0, 0.03),
+      new THREE.Vector2(0.15, 0.14),
+      new THREE.Vector2(0.24, 0.56),
+      new THREE.Vector2(0.215, 0.96), // snug waist where satin ribbon collar hugs
+      new THREE.Vector2(0.46, 1.38),
+      new THREE.Vector2(0.74, 1.62),
+    ];
+    const lowerGeo = new THREE.LatheGeometry(lowerPts, 48);
+
+    // 6 overlapping couture fan sheets rising higher behind the bouquet dome
+    const sheetConfigs = [
+      { rotY: Math.PI, span: 1.55, topH: 2.38, topR: 1.28, pleat: 2 },
+      { rotY: Math.PI + 0.85, span: 1.38, topH: 2.16, topR: 1.18, pleat: 2 },
+      { rotY: Math.PI - 0.85, span: 1.38, topH: 2.12, topR: 1.16, pleat: 2 },
+      { rotY: 1.12, span: 1.22, topH: 1.78, topR: 1.08, pleat: 2 },
+      { rotY: -1.12, span: 1.22, topH: 1.78, topR: 1.08, pleat: 2 },
+      { rotY: 0, span: 1.36, topH: 1.48, topR: 0.86, pleat: 3 },
+    ];
+    const fans = sheetConfigs.map((cfg) => {
+      const { sheetGeo, rimCurve } = createWrapFanSheetGeometry(
+        cfg.span,
+        cfg.topH,
+        0.92,
+        cfg.topR,
+        0.225,
+        cfg.pleat,
+      );
+      const trimGeo = new THREE.TubeGeometry(rimCurve, 48, 0.011, 10, false);
+      return { rotY: cfg.rotY, sheetGeo, trimGeo };
+    });
+
+    // Delicate pleated inner champagne-ivory tissue ring peeking right beneath the flowers
+    const tissuePts = [
+      new THREE.Vector2(0.21, 0.96),
+      new THREE.Vector2(0.38, 1.32),
+      new THREE.Vector2(0.66, 1.62),
+      new THREE.Vector2(0.94, 1.78),
+    ];
+    const tissueGeo = new THREE.LatheGeometry(tissuePts, 48);
+    const tPos = tissueGeo.attributes.position;
+    for (let i = 0; i < tPos.count; i += 1) {
+      const x = tPos.getX(i);
+      const y = tPos.getY(i);
+      const z = tPos.getZ(i);
+      const r = Math.hypot(x, z);
+      if (y > 1.05 && r > 0.15) {
+        const a = Math.atan2(z, x);
+        const flare = (y - 1.05) / 0.73;
+        const ruffle = Math.sin(a * 14) * 0.042 * flare;
+        const lift = Math.cos(a * 7) * 0.03 * flare;
+        tPos.setXYZ(i, (r + ruffle) * Math.cos(a), y + lift, (r + ruffle) * Math.sin(a));
+      }
+    }
+    tissueGeo.computeVertexNormals();
+
+    sharedWrapGeos = { lowerGeo, tissueGeo, fans };
+  }
+
+  const lowerMesh = new THREE.Mesh(sharedWrapGeos.lowerGeo, outerMat);
   lowerMesh.castShadow = true;
   lowerMesh.receiveShadow = true;
   group.add(lowerMesh);
-  disposables.push(lowerGeo);
 
-  // 6 overlapping couture fan sheets rising higher behind the bouquet dome
-  const sheetConfigs = [
-    { rotY: Math.PI, span: 1.55, topH: 2.38, topR: 1.28, pleat: 2 }, // tall dramatic rear centerpiece
-    { rotY: Math.PI + 0.85, span: 1.38, topH: 2.16, topR: 1.18, pleat: 2 },
-    { rotY: Math.PI - 0.85, span: 1.38, topH: 2.12, topR: 1.16, pleat: 2 },
-    { rotY: 1.12, span: 1.22, topH: 1.78, topR: 1.08, pleat: 2 },
-    { rotY: -1.12, span: 1.22, topH: 1.78, topR: 1.08, pleat: 2 },
-    { rotY: 0, span: 1.36, topH: 1.48, topR: 0.86, pleat: 3 }, // dipped front fold revealing bow & roses
-  ];
-
-  for (const cfg of sheetConfigs) {
-    const { sheetGeo, rimCurve } = createWrapFanSheetGeometry(
-      cfg.span,
-      cfg.topH,
-      0.92,
-      cfg.topR,
-      0.225,
-      cfg.pleat,
-    );
-    const sheetMesh = new THREE.Mesh(sheetGeo, outerMat);
-    sheetMesh.rotation.y = cfg.rotY;
+  for (const fan of sharedWrapGeos.fans) {
+    const sheetMesh = new THREE.Mesh(fan.sheetGeo, outerMat);
+    sheetMesh.rotation.y = fan.rotY;
     sheetMesh.castShadow = true;
     sheetMesh.receiveShadow = true;
     group.add(sheetMesh);
 
-    // Thin gleaming gold edge trim hugging the upper rim of each outer sheet
-    const trimGeo = new THREE.TubeGeometry(rimCurve, 48, 0.011, 10, false);
-    const trimMesh = new THREE.Mesh(trimGeo, goldMat);
-    trimMesh.rotation.y = cfg.rotY;
+    const trimMesh = new THREE.Mesh(fan.trimGeo, goldMat);
+    trimMesh.rotation.y = fan.rotY;
     group.add(trimMesh);
-
-    disposables.push(sheetGeo, trimGeo);
   }
 
-  // Delicate pleated inner champagne-ivory tissue ring peeking right beneath the flowers
-  const tissuePts = [
-    new THREE.Vector2(0.21, 0.96),
-    new THREE.Vector2(0.38, 1.32),
-    new THREE.Vector2(0.66, 1.62),
-    new THREE.Vector2(0.94, 1.78),
-  ];
-  const tissueGeo = new THREE.LatheGeometry(tissuePts, 48);
-  const tPos = tissueGeo.attributes.position;
-  for (let i = 0; i < tPos.count; i += 1) {
-    const x = tPos.getX(i);
-    const y = tPos.getY(i);
-    const z = tPos.getZ(i);
-    const r = Math.hypot(x, z);
-    if (y > 1.05 && r > 0.15) {
-      const a = Math.atan2(z, x);
-      const flare = (y - 1.05) / 0.73;
-      const ruffle = Math.sin(a * 14) * 0.042 * flare;
-      const lift = Math.cos(a * 7) * 0.03 * flare;
-      tPos.setXYZ(i, (r + ruffle) * Math.cos(a), y + lift, (r + ruffle) * Math.sin(a));
-    }
-  }
-  tissueGeo.computeVertexNormals();
-  const tissueMesh = new THREE.Mesh(tissueGeo, tissueMat);
+  const tissueMesh = new THREE.Mesh(sharedWrapGeos.tissueGeo, tissueMat);
   group.add(tissueMesh);
-  disposables.push(tissueGeo);
 
   // Sculpted wide satin ribbon bow cinched flush at y = 0.96
   const bowResult = buildSilkRibbonBow(palette.accent, palette.primary, textures);
@@ -615,77 +651,79 @@ export function buildSilkRibbonBow(
   });
   disposables.push(ribbonMat);
 
-  // Snug wide satin waist band wrapping tightly around wrap (radius = 0.228, height = 0.13)
-  const bandGeo = new THREE.CylinderGeometry(0.232, 0.238, 0.14, 48, 1, true);
-  const band = new THREE.Mesh(bandGeo, ribbonMat);
-  group.add(band);
-  disposables.push(bandGeo);
+  if (!sharedBowGeos) {
+    const bandGeo = new THREE.CylinderGeometry(0.232, 0.238, 0.14, 48, 1, true);
 
-  // Plush folded central satin knot cushion
-  const knotGeo = new THREE.BoxGeometry(0.11, 0.13, 0.085, 4, 4, 2);
-  const kPos = knotGeo.attributes.position;
-  for (let i = 0; i < kPos.count; i += 1) {
-    const x = kPos.getX(i);
-    const y = kPos.getY(i);
-    const z = kPos.getZ(i);
-    const bulge = 1 + (1 - Math.abs(y) / 0.065) * 0.14;
-    const pinchX = 1 - Math.pow(Math.abs(y) / 0.065, 2) * 0.15;
-    kPos.setXYZ(i, x * pinchX, y, z * bulge);
+    const knotGeo = new THREE.BoxGeometry(0.11, 0.13, 0.085, 4, 4, 2);
+    const kPos = knotGeo.attributes.position;
+    for (let i = 0; i < kPos.count; i += 1) {
+      const x = kPos.getX(i);
+      const y = kPos.getY(i);
+      const z = kPos.getZ(i);
+      const bulge = 1 + (1 - Math.abs(y) / 0.065) * 0.14;
+      const pinchX = 1 - Math.pow(Math.abs(y) / 0.065, 2) * 0.15;
+      kPos.setXYZ(i, x * pinchX, y, z * bulge);
+    }
+    knotGeo.computeVertexNormals();
+
+    const sideGeos = [-1, 1].map((side) => {
+      const upperLoopCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.03, 0.01, 0.255),
+        new THREE.Vector3(side * 0.22, 0.16, 0.34),
+        new THREE.Vector3(side * 0.44, 0.09, 0.29),
+        new THREE.Vector3(side * 0.36, -0.05, 0.24),
+        new THREE.Vector3(side * 0.14, -0.04, 0.23),
+        new THREE.Vector3(side * 0.03, -0.01, 0.24),
+      ]);
+      const upperLoopGeo = createRibbonStripGeometry(upperLoopCurve, 0.125, 48, () => Math.PI * 0.5);
+
+      const lowerLoopCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.03, -0.01, 0.25),
+        new THREE.Vector3(side * 0.19, -0.04, 0.35),
+        new THREE.Vector3(side * 0.34, -0.14, 0.32),
+        new THREE.Vector3(side * 0.2, -0.17, 0.24),
+        new THREE.Vector3(side * 0.03, -0.04, 0.24),
+      ]);
+      const lowerLoopGeo = createRibbonStripGeometry(lowerLoopCurve, 0.095, 48, () => Math.PI * 0.46);
+
+      const tailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.035, -0.04, 0.255),
+        new THREE.Vector3(side * 0.12, -0.26, 0.33),
+        new THREE.Vector3(side * 0.19, -0.52, 0.29),
+        new THREE.Vector3(side * 0.25, -0.76, 0.36),
+      ]);
+      const tailGeo = createRibbonStripGeometry(
+        tailCurve,
+        0.115,
+        48,
+        (t) => side * 0.18 * Math.sin(t * Math.PI * 1.4),
+        true,
+      );
+
+      return { upperLoopGeo, lowerLoopGeo, tailGeo };
+    });
+
+    sharedBowGeos = { bandGeo, knotGeo, sideGeos };
   }
-  knotGeo.computeVertexNormals();
-  const knot = new THREE.Mesh(knotGeo, ribbonMat);
+
+  const band = new THREE.Mesh(sharedBowGeos.bandGeo, ribbonMat);
+  group.add(band);
+
+  const knot = new THREE.Mesh(sharedBowGeos.knotGeo, ribbonMat);
   knot.position.set(0, 0, 0.245);
   group.add(knot);
-  disposables.push(knotGeo);
 
-  // Double-tier wide flat satin bow loops (upper lush + lower accent loops)
-  for (const side of [-1, 1]) {
-    // Upper generous satin loop
-    const upperLoopCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.03, 0.01, 0.255),
-      new THREE.Vector3(side * 0.22, 0.16, 0.34),
-      new THREE.Vector3(side * 0.44, 0.09, 0.29),
-      new THREE.Vector3(side * 0.36, -0.05, 0.24),
-      new THREE.Vector3(side * 0.14, -0.04, 0.23),
-      new THREE.Vector3(side * 0.03, -0.01, 0.24),
-    ]);
-    const upperLoopGeo = createRibbonStripGeometry(upperLoopCurve, 0.125, 48, () => Math.PI * 0.5);
-    const upperLoop = new THREE.Mesh(upperLoopGeo, ribbonMat);
+  for (const sGeo of sharedBowGeos.sideGeos) {
+    const upperLoop = new THREE.Mesh(sGeo.upperLoopGeo, ribbonMat);
     upperLoop.castShadow = true;
     group.add(upperLoop);
-    disposables.push(upperLoopGeo);
 
-    // Lower secondary smaller tucked loop for couture fullness
-    const lowerLoopCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.03, -0.01, 0.25),
-      new THREE.Vector3(side * 0.19, -0.04, 0.35),
-      new THREE.Vector3(side * 0.34, -0.14, 0.32),
-      new THREE.Vector3(side * 0.2, -0.17, 0.24),
-      new THREE.Vector3(side * 0.03, -0.04, 0.24),
-    ]);
-    const lowerLoopGeo = createRibbonStripGeometry(lowerLoopCurve, 0.095, 48, () => Math.PI * 0.46);
-    const lowerLoop = new THREE.Mesh(lowerLoopGeo, ribbonMat);
+    const lowerLoop = new THREE.Mesh(sGeo.lowerLoopGeo, ribbonMat);
     group.add(lowerLoop);
-    disposables.push(lowerLoopGeo);
 
-    // Draped wide notched ribbon tail cascading down the velvet sleeve
-    const tailCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.035, -0.04, 0.255),
-      new THREE.Vector3(side * 0.12, -0.26, 0.33),
-      new THREE.Vector3(side * 0.19, -0.52, 0.29),
-      new THREE.Vector3(side * 0.25, -0.76, 0.36),
-    ]);
-    const tailGeo = createRibbonStripGeometry(
-      tailCurve,
-      0.115,
-      48,
-      (t) => side * 0.18 * Math.sin(t * Math.PI * 1.4),
-      true,
-    );
-    const tailMesh = new THREE.Mesh(tailGeo, ribbonMat);
+    const tailMesh = new THREE.Mesh(sGeo.tailGeo, ribbonMat);
     tailMesh.castShadow = true;
     group.add(tailMesh);
-    disposables.push(tailGeo);
   }
 
   return { group, disposables };
@@ -739,11 +777,22 @@ export function buildSculptedFlowerHead(params: {
             ? 8
             : 12;
 
+  if (!sharedHeadGeos) {
+    const sepalGeo = new THREE.ConeGeometry(0.085, 0.28, 6);
+    sepalGeo.translate(0, 0.14, 0);
+    sharedHeadGeos = {
+      sepalGeo,
+      cupGeo: new THREE.SphereGeometry(0.11, 12, 10),
+      antherGeo: new THREE.SphereGeometry(0.022, 8, 8),
+      heartCoreGeo: new THREE.SphereGeometry(0.048, 10, 10),
+      dewGeo: new THREE.SphereGeometry(0.024, 24, 24),
+      stamenDomes: new Map(),
+    };
+  }
+
   // Compact tucked sepal calyx collar underneath the bloom
-  const sepalGeo = new THREE.ConeGeometry(0.085, 0.28, 6);
-  sepalGeo.translate(0, 0.14, 0);
   for (let s = 0; s < 5; s += 1) {
-    const sp = new THREE.Mesh(sepalGeo, sepalMat);
+    const sp = new THREE.Mesh(sharedHeadGeos.sepalGeo, sepalMat);
     const a = (s / 5) * Math.PI * 2;
     sp.rotation.y = a;
     sp.rotation.x = 1.24;
@@ -753,7 +802,7 @@ export function buildSculptedFlowerHead(params: {
   }
 
   // Receptacle bud base cup
-  const cup = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), sepalMat);
+  const cup = new THREE.Mesh(sharedHeadGeos.cupGeo, sepalMat);
   cup.scale.set(1, 0.62, 1);
   cup.position.y = -0.04;
   group.add(cup);
@@ -761,31 +810,35 @@ export function buildSculptedFlowerHead(params: {
   // Inner core: deep velvet bud shadow for roses, gleaming golden stamens for open blooms
   if (!isPlushRose) {
     const coreRadius = flowerType === 'sunflower' ? 0.28 : 0.12;
-    const stamenDome = new THREE.Mesh(new THREE.SphereGeometry(coreRadius, 14, 12), stamenMat);
+    const domeKey = String(coreRadius);
+    let stamenGeo = sharedHeadGeos.stamenDomes.get(domeKey);
+    if (!stamenGeo) {
+      stamenGeo = new THREE.SphereGeometry(coreRadius, 14, 12);
+      sharedHeadGeos.stamenDomes.set(domeKey, stamenGeo);
+    }
+    const stamenDome = new THREE.Mesh(stamenGeo, stamenMat);
     stamenDome.scale.set(1, 0.55, 1);
     stamenDome.position.y = 0.05;
     group.add(stamenDome);
 
     if (flowerType !== 'tulip') {
-      const antherGeo = new THREE.SphereGeometry(0.022, 8, 8);
       const filamentCount = flowerType === 'sunflower' ? 16 : 9;
       for (let f = 0; f < filamentCount; f += 1) {
         const a = f * goldenAngle;
         const rr = coreRadius * 0.66;
-        const tip = new THREE.Mesh(antherGeo, stamenMat);
+        const tip = new THREE.Mesh(sharedHeadGeos.antherGeo, stamenMat);
         tip.position.set(Math.cos(a) * rr, 0.16 + (f % 3) * 0.03, Math.sin(a) * rr);
         group.add(tip);
       }
     }
   } else {
     // Tiny subtle gold heart whisper nestled deep inside the velvet spiral
-    const heartCore = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), stamenMat);
+    const heartCore = new THREE.Mesh(sharedHeadGeos.heartCoreGeo, stamenMat);
     heartCore.position.y = 0.08;
     group.add(heartCore);
   }
 
-  // Shared glistening dewdrop sphere
-  const dewGeo = new THREE.SphereGeometry(0.024, 24, 24);
+  const dewGeo = sharedHeadGeos.dewGeo;
 
   // Multi-tiered golden-angle spiral petals
   for (let i = 0; i < totalPetals; i += 1) {
@@ -867,24 +920,30 @@ export function buildButterflyGroup(
 ): AnimatedButterfly {
   const group = new THREE.Group();
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0x221628,
-    roughness: 0.5,
-    metalness: 0.3,
-  });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.14, 6, 10), bodyMat);
+  if (!sharedButterflyAssets) {
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x221628,
+      roughness: 0.5,
+      metalness: 0.3,
+    });
+    const bodyGeo = new THREE.CapsuleGeometry(0.018, 0.14, 6, 10);
+
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.bezierCurveTo(0.14, 0.18, 0.28, 0.16, 0.24, 0.02);
+    wingShape.bezierCurveTo(0.22, -0.04, 0.12, -0.04, 0.08, -0.05);
+    wingShape.bezierCurveTo(0.18, -0.14, 0.14, -0.24, 0.02, -0.18);
+    wingShape.bezierCurveTo(-0.02, -0.14, 0, -0.06, 0, 0);
+
+    const wingGeo = new THREE.ShapeGeometry(wingShape, 48);
+    wingGeo.rotateX(-Math.PI / 2);
+
+    sharedButterflyAssets = { bodyGeo, bodyMat, wingGeo };
+  }
+
+  const body = new THREE.Mesh(sharedButterflyAssets.bodyGeo, sharedButterflyAssets.bodyMat);
   body.rotation.x = Math.PI / 2;
   group.add(body);
-
-  const wingShape = new THREE.Shape();
-  wingShape.moveTo(0, 0);
-  wingShape.bezierCurveTo(0.14, 0.18, 0.28, 0.16, 0.24, 0.02);
-  wingShape.bezierCurveTo(0.22, -0.04, 0.12, -0.04, 0.08, -0.05);
-  wingShape.bezierCurveTo(0.18, -0.14, 0.14, -0.24, 0.02, -0.18);
-  wingShape.bezierCurveTo(-0.02, -0.14, 0, -0.06, 0, 0);
-
-  const wingGeo = new THREE.ShapeGeometry(wingShape, 48);
-  wingGeo.rotateX(-Math.PI / 2);
 
   const wingMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(accentHex),
@@ -902,8 +961,8 @@ export function buildButterflyGroup(
   const leftWing = new THREE.Object3D();
   const rightWing = new THREE.Object3D();
 
-  const lwMesh = new THREE.Mesh(wingGeo, wingMat);
-  const rwMesh = new THREE.Mesh(wingGeo, wingMat);
+  const lwMesh = new THREE.Mesh(sharedButterflyAssets.wingGeo, wingMat);
+  const rwMesh = new THREE.Mesh(sharedButterflyAssets.wingGeo, wingMat);
   rwMesh.scale.x = -1;
 
   leftWing.add(lwMesh);

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import {
   CATEGORIES,
@@ -13,13 +13,33 @@ import { parseShareParams } from './utils/shareLink';
 import { isSoundEnabled, playChime, setSoundEnabled, unlockAudio } from './utils/audio';
 import { ParticleBurstOverlay, triggerVibeBurst } from './components/ParticleBurstOverlay';
 import { Bouquet3DViewport } from './components/Bouquet3DViewport';
-import { CodeModal } from './components/CodeModal';
 import { TemplateCard } from './components/TemplateCard';
-import { ShareCustomizerModal, type PreviewGiftCustom } from './components/ShareCustomizerModal';
-import { GiftExperienceModal } from './components/GiftExperienceModal';
+import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
 import { MiniGamesSection } from './components/MiniGamesSection';
-import { InquiryModal } from './components/InquiryModal';
 import { AdSlot } from './components/AdSlot';
+
+const CodeModal = lazy(() =>
+  import('./components/CodeModal').then((m) => ({ default: m.CodeModal })),
+);
+const ShareCustomizerModal = lazy(() =>
+  import('./components/ShareCustomizerModal').then((m) => ({ default: m.ShareCustomizerModal })),
+);
+const GiftExperienceModal = lazy(() =>
+  import('./components/GiftExperienceModal').then((m) => ({ default: m.GiftExperienceModal })),
+);
+const InquiryModal = lazy(() =>
+  import('./components/InquiryModal').then((m) => ({ default: m.InquiryModal })),
+);
+
+const MAX_MOUNTED_CARDS = 6;
+const CARD_ROW_STRIDE_PX = 442;
+
+function getGridColumns(width: number): number {
+  if (width >= 1280) return 4;
+  if (width >= 1024) return 3;
+  if (width >= 640) return 2;
+  return 1;
+}
 
 const SENDER_STEPS = [
   'Browse 131 Templates',
@@ -55,8 +75,12 @@ export default function App() {
   const [showInquiry, setShowInquiry] = useState(false);
   const [senderStep, setSenderStep] = useState(1);
   const [receiverStep, setReceiverStep] = useState(0);
-  const [visibleCount, setVisibleCount] = useState(4);
-  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const [gridCols, setGridCols] = useState(() =>
+    typeof window !== 'undefined' ? getGridColumns(window.innerWidth) : 4,
+  );
+  const [rowStride, setRowStride] = useState(CARD_ROW_STRIDE_PX);
+  const [windowStart, setWindowStart] = useState(0);
+  const virtualGridRef = useRef<HTMLDivElement | null>(null);
 
   const heroTemplate = TEMPLATES[0];
   const anyModalOpen = Boolean(codeTemplate || shareTemplate || giftState || showInquiry);
@@ -144,37 +168,64 @@ export default function App() {
     [exactIdQuery],
   );
 
-  // Sub-0.1s initial paint: reset to 4 DOM cards when query/category changes
+  // Reset virtual scroll window to first 6 cards when query or category changes
   useEffect(() => {
-    setVisibleCount(4);
+    setWindowStart(0);
   }, [query, activeCategory]);
 
-  const renderedTemplates = useMemo(
-    () => filteredTemplates.slice(0, visibleCount),
-    [filteredTemplates, visibleCount],
-  );
-  const hasMoreTemplates = visibleCount < filteredTemplates.length;
-
-  // Progressively mount 4 more template cards via IntersectionObserver sentinel as user scrolls
+  // Virtual Windowed DOM (Max 6 Cards Mounted): recycle nodes cleanly as user scrolls
   useEffect(() => {
-    const sentinel = loadMoreSentinelRef.current;
-    if (!sentinel || !hasMoreTemplates) return undefined;
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisibleCount(filteredTemplates.length);
-      return undefined;
-    }
+    let rafId = 0;
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setVisibleCount((prev) => Math.min(prev + 4, filteredTemplates.length));
-        }
-      },
-      { rootMargin: '80px 0px', threshold: 0.01 },
-    );
-    io.observe(sentinel);
-    return () => io.disconnect();
-  }, [hasMoreTemplates, filteredTemplates.length, visibleCount]);
+    const syncWindow = () => {
+      rafId = 0;
+      const cols = getGridColumns(window.innerWidth);
+      setGridCols((prev) => (prev === cols ? prev : cols));
+
+      const gridEl = virtualGridRef.current;
+      if (!gridEl) return;
+
+      const rect = gridEl.getBoundingClientRect();
+      const firstCard = gridEl.querySelector('article');
+      const measuredStride = firstCard ? firstCard.offsetHeight + 16 : CARD_ROW_STRIDE_PX;
+      setRowStride((prev) => (Math.abs(prev - measuredStride) >= 2 ? measuredStride : prev));
+
+      const totalRows = Math.max(1, Math.ceil(filteredTemplates.length / cols));
+      const fullRowsInWindow = Math.max(1, Math.floor(MAX_MOUNTED_CARDS / cols));
+      const maxRowStart = Math.max(0, totalRows - fullRowsInWindow);
+
+      const anchorY = window.innerHeight * 0.25 - rect.top;
+      const nextRow = Math.min(maxRowStart, Math.max(0, Math.floor(anchorY / measuredStride)));
+      const nextStart = nextRow * cols;
+      setWindowStart((prev) => (prev === nextStart ? prev : nextStart));
+    };
+
+    const onScrollOrResize = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(syncWindow);
+      }
+    };
+
+    syncWindow();
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [filteredTemplates.length]);
+
+  const renderedTemplates = useMemo(
+    () => filteredTemplates.slice(windowStart, windowStart + MAX_MOUNTED_CARDS),
+    [filteredTemplates, windowStart],
+  );
+
+  const totalRows = Math.ceil(filteredTemplates.length / gridCols);
+  const startRow = Math.floor(windowStart / gridCols);
+  const endRow = Math.min(totalRows, Math.ceil((windowStart + renderedTemplates.length) / gridCols));
+  const topSpacerHeight = startRow * rowStride;
+  const bottomSpacerHeight = Math.max(0, totalRows - endRow) * rowStride;
 
   const openTemplateInstant = useCallback((tpl: BloomTemplate) => {
     setGiftState({
@@ -255,13 +306,6 @@ export default function App() {
     e.preventDefault();
     triggerVibe(e, 1);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  // Insert lazy-loaded ad slots cleanly across the grid (#ad-slot-1 after row 1, #ad-slot-2..7 down the grid)
-  const getAdSlotAfterIndex = (idx: number): number | null => {
-    const breakpoints = [3, 11, 27, 47, 71, 95, 119];
-    const slotOffset = breakpoints.indexOf(idx);
-    return slotOffset >= 0 ? slotOffset + 1 : null;
   };
 
   return (
@@ -560,37 +604,28 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {renderedTemplates.map((template, idx) => {
-                  const adSlotNum = activeCategory === 'all' && !query ? getAdSlotAfterIndex(idx) : null;
-                  return (
-                    <Fragment key={template.id}>
-                      <TemplateCard
-                        template={template}
-                        highlighted={exactIdQuery === template.id}
-                        onShare={handleOpenShare}
-                        onSeeCode={handleOpenCode}
-                      />
-                      {adSlotNum !== null && (
-                        <div className="col-span-full py-4">
-                          <AdSlot slotNumber={adSlotNum} />
-                        </div>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </div>
-
-              {hasMoreTemplates && (
-                <div
-                  ref={loadMoreSentinelRef}
-                  data-testid="grid-load-more-sentinel"
-                  aria-hidden="true"
-                  className="h-6 w-full"
-                />
+            <div ref={virtualGridRef} data-testid="virtual-template-grid-wrapper">
+              {topSpacerHeight > 0 && (
+                <div aria-hidden="true" style={{ height: `${topSpacerHeight}px` }} />
               )}
-            </>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {renderedTemplates.map((template) => (
+                  <TemplateCard
+                    key={template.id}
+                    template={template}
+                    highlighted={exactIdQuery === template.id}
+                    onShare={handleOpenShare}
+                    onSeeCode={handleOpenCode}
+                  />
+                ))}
+              </div>
+              {bottomSpacerHeight > 0 && (
+                <div aria-hidden="true" style={{ height: `${bottomSpacerHeight}px` }} />
+              )}
+              <div className="py-4">
+                <AdSlot slotNumber={1} />
+              </div>
+            </div>
           )}
         </section>
 
@@ -627,7 +662,7 @@ export default function App() {
         />
 
         {/* 10-Step Engagement Funnel Section */}
-        <section id="how-it-works" className="scroll-mt-24 pt-16">
+        <section id="how-it-works" className="section-perf-contain scroll-mt-24 pt-16">
           <div className="mb-8 text-center">
             <h2 className="font-display text-balance text-3xl font-semibold tracking-tight text-white">
               How the 10-step gift flow works
@@ -700,7 +735,7 @@ export default function App() {
       </main>
 
       {/* Footer with Global Client DFY CTA */}
-      <footer className="border-t border-white/10 bg-[#0a070d]/90">
+      <footer className="section-perf-contain border-t border-white/10 bg-[#0a070d]/90">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-4 py-10 text-center sm:px-6">
           <button
             type="button"
@@ -720,49 +755,51 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Active Modals */}
-      {codeTemplate && (
-        <CodeModal
-          template={codeTemplate}
-          onClose={() => setCodeTemplate(null)}
-          onVibe={(e) => triggerVibe(e, 1.02)}
-        />
-      )}
+      {/* Active Modals (Deferred Lazy Chunks Loaded Only On Interaction) */}
+      <Suspense fallback={null}>
+        {codeTemplate && (
+          <CodeModal
+            template={codeTemplate}
+            onClose={() => setCodeTemplate(null)}
+            onVibe={(e) => triggerVibe(e, 1.02)}
+          />
+        )}
 
-      {shareTemplate && (
-        <ShareCustomizerModal
-          template={shareTemplate}
-          onClose={() => setShareTemplate(null)}
-          onPreviewGift={handlePreviewGiftFromCustomizer}
-          onVibe={(e) => triggerVibe(e, 1.08)}
-          onStepChange={setSenderStep}
-        />
-      )}
+        {shareTemplate && (
+          <ShareCustomizerModal
+            template={shareTemplate}
+            onClose={() => setShareTemplate(null)}
+            onPreviewGift={handlePreviewGiftFromCustomizer}
+            onVibe={(e) => triggerVibe(e, 1.08)}
+            onStepChange={setSenderStep}
+          />
+        )}
 
-      {giftState && (
-        <GiftExperienceModal
-          template={giftState.template}
-          payload={giftState.payload}
-          isYesLocked={giftState.locked}
-          skipSeal={giftState.skipSeal}
-          isReceiverLink={giftState.isReceiverLink}
-          onClose={handleCloseGift}
-          onSendBack={(tpl) => {
-            setGiftState(null);
-            setShareTemplate(tpl);
-            setSenderStep(2);
-          }}
-          onVibe={(e) => triggerVibe(e, 1.1)}
-          onReceiverStep={setReceiverStep}
-        />
-      )}
+        {giftState && (
+          <GiftExperienceModal
+            template={giftState.template}
+            payload={giftState.payload}
+            isYesLocked={giftState.locked}
+            skipSeal={giftState.skipSeal}
+            isReceiverLink={giftState.isReceiverLink}
+            onClose={handleCloseGift}
+            onSendBack={(tpl) => {
+              setGiftState(null);
+              setShareTemplate(tpl);
+              setSenderStep(2);
+            }}
+            onVibe={(e) => triggerVibe(e, 1.1)}
+            onReceiverStep={setReceiverStep}
+          />
+        )}
 
-      {showInquiry && (
-        <InquiryModal
-          onClose={() => setShowInquiry(false)}
-          onVibe={(e) => triggerVibe(e, 1.04)}
-        />
-      )}
+        {showInquiry && (
+          <InquiryModal
+            onClose={() => setShowInquiry(false)}
+            onVibe={(e) => triggerVibe(e, 1.04)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

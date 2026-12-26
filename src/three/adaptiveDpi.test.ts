@@ -1,21 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adaptiveDpi } from './adaptiveDpi.ts';
+import { adaptiveDpi, detectLowTierDevice } from './adaptiveDpi.ts';
 
-test('adaptiveDpi caps high-DPI super-sampling at Math.min(dpr * 1.5, 3.5)', () => {
+test('adaptiveDpi caps idle resolution at 2.0 and steps to 1.25 during motion', () => {
   const originalWindow = (globalThis as { window?: unknown }).window;
   try {
-    // 1x display -> 1.5x super-sampled
     (globalThis as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
-    assert.equal(adaptiveDpi.getTargetDpr(false), 1.5);
+    assert.equal(adaptiveDpi.getTargetDpr(false), 1);
 
-    // 2x Retina laptop -> 3.0x super-sampled
     (globalThis as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 2 };
-    assert.equal(adaptiveDpi.getTargetDpr(false), 3.0);
+    assert.equal(adaptiveDpi.getTargetDpr(false), 2);
 
-    // 3x OLED iPhone -> clamped cleanly at 3.5x
     (globalThis as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 3 };
-    assert.equal(adaptiveDpi.getTargetDpr(false), 3.5);
+    assert.equal(adaptiveDpi.getTargetDpr(false), 2);
+
+    // Trigger motion -> clamps to 1.25 on 2x/3x screens
+    adaptiveDpi.markMotion();
+    assert.equal(adaptiveDpi.getTargetDpr(false), 1.25);
   } finally {
     if (originalWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
@@ -23,4 +24,10 @@ test('adaptiveDpi caps high-DPI super-sampling at Math.min(dpr * 1.5, 3.5)', () 
       (globalThis as { window?: unknown }).window = originalWindow;
     }
   }
+});
+
+test('detectLowTierDevice handles standard environment safely', () => {
+  assert.equal(typeof detectLowTierDevice(), 'boolean');
+  const factor = adaptiveDpi.getParticleFactor();
+  assert.ok(factor === 0.5 || factor === 1);
 });

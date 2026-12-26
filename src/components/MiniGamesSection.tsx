@@ -288,7 +288,7 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
   };
 
   return (
-    <section id="mini-games" className="scroll-mt-24 pt-14">
+    <section id="mini-games" className="section-perf-contain scroll-mt-24 pt-14">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="font-display text-3xl font-semibold tracking-tight text-[#faf3f5]">

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Eye, Sparkles, X } from 'lucide-react';
-import QRCode from 'qrcode';
 import type { BloomTemplate, SharePayload } from '../types';
 import { formatTemplateNumber } from '../data/templates';
 import { INSPIRE_LOVE_NOTES } from '../data/loveNotes';
@@ -56,18 +55,21 @@ export function ShareCustomizerModal({
     });
   }, [template.id, template.defaultMessage, toName, message, fromName, question, yesLabel, noLabel]);
 
-  // Generate crisp real scannable QR code for the instant share link
+  // Generate crisp real scannable QR code on demand via deferred dynamic import
   useEffect(() => {
     let active = true;
-    QRCode.toDataURL(shareUrl, {
-      width: 240,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#140d18',
-        light: '#ffffff',
-      },
-    })
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(shareUrl, {
+          width: 240,
+          margin: 1,
+          errorCorrectionLevel: 'M',
+          color: {
+            dark: '#140d18',
+            light: '#ffffff',
+          },
+        }),
+      )
       .then((url) => {
         if (active) setQrDataUrl(url);
       })

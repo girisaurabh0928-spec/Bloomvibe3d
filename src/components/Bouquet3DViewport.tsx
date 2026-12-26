@@ -73,32 +73,47 @@ export function Bouquet3DViewport({
     if (!mount) return;
     setWebglFailed(false);
 
-    try {
-      const ctrl = createBouquetScene({
-        container: mount,
-        template,
-        vessel: Number(template.id) % 2 === 0 ? 'crystal' : 'silk',
-        showButterflies: true,
-        compact,
-        initialElapsed,
-        paused,
-        onPhaseChange: (p) => {
-          setPhase(p);
-          onPhaseRef.current?.(p);
-        },
-        onContextLost: () => setWebglFailed(true),
+    let cancelled = false;
+    let rafId = 0;
+
+    const timerId = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        try {
+          const ctrl = createBouquetScene({
+            container: mount,
+            template,
+            vessel: Number(template.id) % 2 === 0 ? 'crystal' : 'silk',
+            showButterflies: true,
+            compact,
+            initialElapsed,
+            paused,
+            onPhaseChange: (p) => {
+              setPhase(p);
+              onPhaseRef.current?.(p);
+            },
+            onContextLost: () => setWebglFailed(true),
+          });
+          if (cancelled) {
+            ctrl.dispose();
+            return;
+          }
+          controllerRef.current = ctrl;
+          setVessel(Number(template.id) % 2 === 0 ? 'crystal' : 'silk');
+          setButterflies(true);
+        } catch {
+          setWebglFailed(true);
+        }
       });
-      controllerRef.current = ctrl;
-      setVessel(Number(template.id) % 2 === 0 ? 'crystal' : 'silk');
-      setButterflies(true);
-      return () => {
-        ctrl.dispose();
-        controllerRef.current = null;
-      };
-    } catch {
-      setWebglFailed(true);
-      return undefined;
-    }
+    }, 50);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+      window.cancelAnimationFrame(rafId);
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [template, compact, initialElapsed]);
 
