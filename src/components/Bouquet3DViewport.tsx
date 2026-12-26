@@ -4,6 +4,7 @@ import type { BloomTemplate } from '../types';
 import { formatTemplateNumber } from '../data/templates';
 import { createBouquetScene, type BouquetSceneController } from '../three/bouquetScene';
 import type { VesselStyle } from '../three/botanicalGeometry';
+import { sharedBouquetRenderer } from '../three/sharedBouquetRenderer';
 
 interface Bouquet3DViewportProps {
   template: BloomTemplate;
@@ -102,7 +103,11 @@ export function Bouquet3DViewport({
   }, [template, compact, initialElapsed]);
 
   useEffect(() => {
-    controllerRef.current?.setPaused(paused || !inView);
+    const isPaused = paused || !inView;
+    controllerRef.current?.setPaused(isPaused);
+    if (!inView && !paused) {
+      sharedBouquetRenderer.wakeIfNeeded();
+    }
   }, [paused, inView]);
 
   useEffect(() => {

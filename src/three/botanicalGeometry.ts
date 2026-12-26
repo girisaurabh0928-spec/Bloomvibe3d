@@ -30,7 +30,7 @@ export interface AnimatedButterfly {
 function createRibbonStripGeometry(
   curve: THREE.CatmullRomCurve3,
   width: number,
-  segments = 32,
+  segments = 48,
   twistFn?: (t: number) => number,
   taperEnd = false,
 ): THREE.BufferGeometry {
@@ -120,8 +120,8 @@ export function createSculptedPetalGeometry(
   secondaryHex: string,
   accentHex: string,
 ): THREE.BufferGeometry {
-  const uSeg = 14;
-  const vSeg = 14;
+  const uSeg = 24;
+  const vSeg = 24;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -278,8 +278,8 @@ export function createSculptedPetalGeometry(
  * Generates a realistic curved, serrated botanical leaf BufferGeometry with midrib crease.
  */
 export function createBotanicalLeafGeometry(): THREE.BufferGeometry {
-  const uSeg = 8;
-  const vSeg = 14;
+  const uSeg = 12;
+  const vSeg = 20;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -371,8 +371,8 @@ function createWrapFanSheetGeometry(
   bottomRadius: number,
   pleatCount: number,
 ): { sheetGeo: THREE.BufferGeometry; rimCurve: THREE.CatmullRomCurve3 } {
-  const uSeg = 18;
-  const vSeg = 10;
+  const uSeg = 24;
+  const vSeg = 14;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -483,7 +483,7 @@ export function buildCoutureWrapGroup(
     new THREE.Vector2(0.46, 1.38),
     new THREE.Vector2(0.74, 1.62),
   ];
-  const lowerGeo = new THREE.LatheGeometry(lowerPts, 36);
+  const lowerGeo = new THREE.LatheGeometry(lowerPts, 48);
   const lowerMesh = new THREE.Mesh(lowerGeo, outerMat);
   lowerMesh.castShadow = true;
   lowerMesh.receiveShadow = true;
@@ -516,7 +516,7 @@ export function buildCoutureWrapGroup(
     group.add(sheetMesh);
 
     // Thin gleaming gold edge trim hugging the upper rim of each outer sheet
-    const trimGeo = new THREE.TubeGeometry(rimCurve, 24, 0.011, 6, false);
+    const trimGeo = new THREE.TubeGeometry(rimCurve, 48, 0.011, 10, false);
     const trimMesh = new THREE.Mesh(trimGeo, goldMat);
     trimMesh.rotation.y = cfg.rotY;
     group.add(trimMesh);
@@ -574,9 +574,10 @@ export function createSculptedHeartGeometry(): THREE.ExtrudeGeometry {
   shape.bezierCurveTo(0.05, 0.55, 0, 0.25, 0, 0.25);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
+    curveSegments: 48,
     depth: 0.24,
     bevelEnabled: true,
-    bevelSegments: 8,
+    bevelSegments: 10,
     steps: 2,
     bevelSize: 0.11,
     bevelThickness: 0.14,
@@ -615,7 +616,7 @@ export function buildSilkRibbonBow(
   disposables.push(ribbonMat);
 
   // Snug wide satin waist band wrapping tightly around wrap (radius = 0.228, height = 0.13)
-  const bandGeo = new THREE.CylinderGeometry(0.232, 0.238, 0.14, 36, 1, true);
+  const bandGeo = new THREE.CylinderGeometry(0.232, 0.238, 0.14, 48, 1, true);
   const band = new THREE.Mesh(bandGeo, ribbonMat);
   group.add(band);
   disposables.push(bandGeo);
@@ -648,7 +649,7 @@ export function buildSilkRibbonBow(
       new THREE.Vector3(side * 0.14, -0.04, 0.23),
       new THREE.Vector3(side * 0.03, -0.01, 0.24),
     ]);
-    const upperLoopGeo = createRibbonStripGeometry(upperLoopCurve, 0.125, 28, () => Math.PI * 0.5);
+    const upperLoopGeo = createRibbonStripGeometry(upperLoopCurve, 0.125, 48, () => Math.PI * 0.5);
     const upperLoop = new THREE.Mesh(upperLoopGeo, ribbonMat);
     upperLoop.castShadow = true;
     group.add(upperLoop);
@@ -662,7 +663,7 @@ export function buildSilkRibbonBow(
       new THREE.Vector3(side * 0.2, -0.17, 0.24),
       new THREE.Vector3(side * 0.03, -0.04, 0.24),
     ]);
-    const lowerLoopGeo = createRibbonStripGeometry(lowerLoopCurve, 0.095, 24, () => Math.PI * 0.46);
+    const lowerLoopGeo = createRibbonStripGeometry(lowerLoopCurve, 0.095, 48, () => Math.PI * 0.46);
     const lowerLoop = new THREE.Mesh(lowerLoopGeo, ribbonMat);
     group.add(lowerLoop);
     disposables.push(lowerLoopGeo);
@@ -677,7 +678,7 @@ export function buildSilkRibbonBow(
     const tailGeo = createRibbonStripGeometry(
       tailCurve,
       0.115,
-      26,
+      48,
       (t) => side * 0.18 * Math.sin(t * Math.PI * 1.4),
       true,
     );
@@ -784,7 +785,7 @@ export function buildSculptedFlowerHead(params: {
   }
 
   // Shared glistening dewdrop sphere
-  const dewGeo = new THREE.SphereGeometry(0.024, 12, 12);
+  const dewGeo = new THREE.SphereGeometry(0.024, 24, 24);
 
   // Multi-tiered golden-angle spiral petals
   for (let i = 0; i < totalPetals; i += 1) {
@@ -882,7 +883,7 @@ export function buildButterflyGroup(
   wingShape.bezierCurveTo(0.18, -0.14, 0.14, -0.24, 0.02, -0.18);
   wingShape.bezierCurveTo(-0.02, -0.14, 0, -0.06, 0, 0);
 
-  const wingGeo = new THREE.ShapeGeometry(wingShape, 12);
+  const wingGeo = new THREE.ShapeGeometry(wingShape, 48);
   wingGeo.rotateX(-Math.PI / 2);
 
   const wingMat = new THREE.MeshPhysicalMaterial({

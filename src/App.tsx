@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import {
   CATEGORIES,
@@ -55,6 +55,8 @@ export default function App() {
   const [showInquiry, setShowInquiry] = useState(false);
   const [senderStep, setSenderStep] = useState(1);
   const [receiverStep, setReceiverStep] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(4);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const heroTemplate = TEMPLATES[0];
   const anyModalOpen = Boolean(codeTemplate || shareTemplate || giftState || showInquiry);
@@ -141,6 +143,38 @@ export default function App() {
     () => (exactIdQuery ? getTemplateById(exactIdQuery) ?? null : null),
     [exactIdQuery],
   );
+
+  // Sub-0.1s initial paint: reset to 4 DOM cards when query/category changes
+  useEffect(() => {
+    setVisibleCount(4);
+  }, [query, activeCategory]);
+
+  const renderedTemplates = useMemo(
+    () => filteredTemplates.slice(0, visibleCount),
+    [filteredTemplates, visibleCount],
+  );
+  const hasMoreTemplates = visibleCount < filteredTemplates.length;
+
+  // Progressively mount 4 more template cards via IntersectionObserver sentinel as user scrolls
+  useEffect(() => {
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel || !hasMoreTemplates) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisibleCount(filteredTemplates.length);
+      return undefined;
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + 4, filteredTemplates.length));
+        }
+      },
+      { rootMargin: '80px 0px', threshold: 0.01 },
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [hasMoreTemplates, filteredTemplates.length, visibleCount]);
 
   const openTemplateInstant = useCallback((tpl: BloomTemplate) => {
     setGiftState({
@@ -526,26 +560,37 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredTemplates.map((template, idx) => {
-                const adSlotNum = activeCategory === 'all' && !query ? getAdSlotAfterIndex(idx) : null;
-                return (
-                  <Fragment key={template.id}>
-                    <TemplateCard
-                      template={template}
-                      highlighted={exactIdQuery === template.id}
-                      onShare={handleOpenShare}
-                      onSeeCode={handleOpenCode}
-                    />
-                    {adSlotNum !== null && (
-                      <div className="col-span-full py-4">
-                        <AdSlot slotNumber={adSlotNum} />
-                      </div>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {renderedTemplates.map((template, idx) => {
+                  const adSlotNum = activeCategory === 'all' && !query ? getAdSlotAfterIndex(idx) : null;
+                  return (
+                    <Fragment key={template.id}>
+                      <TemplateCard
+                        template={template}
+                        highlighted={exactIdQuery === template.id}
+                        onShare={handleOpenShare}
+                        onSeeCode={handleOpenCode}
+                      />
+                      {adSlotNum !== null && (
+                        <div className="col-span-full py-4">
+                          <AdSlot slotNumber={adSlotNum} />
+                        </div>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </div>
+
+              {hasMoreTemplates && (
+                <div
+                  ref={loadMoreSentinelRef}
+                  data-testid="grid-load-more-sentinel"
+                  aria-hidden="true"
+                  className="h-6 w-full"
+                />
+              )}
+            </>
           )}
         </section>
 

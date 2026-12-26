@@ -75,7 +75,7 @@ export function TemplateCard({
   return (
     <article
       data-testid={`template-card-${template.id}`}
-      className={`card-surface group relative flex flex-col overflow-hidden rounded-2xl transition-colors duration-200 hover:border-white/25 ${
+      className={`card-surface card-perf-contain group relative flex flex-col overflow-hidden rounded-2xl transition-colors duration-200 hover:border-white/25 ${
         highlighted ? 'ring-2 ring-[#f45b84] ring-offset-2 ring-offset-[#0d0910]' : ''
       }`}
     >

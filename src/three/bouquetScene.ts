@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { BloomTemplate } from '../types';
+import { adaptiveDpi } from './adaptiveDpi';
 import { createBotanicalTextures } from './textures';
 import {
   buildButterflyGroup,
@@ -80,11 +81,14 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     powerPreference: 'high-performance',
     alpha: false,
   });
+  let curWidth = width;
+  let curHeight = height;
+  let curDpr = adaptiveDpi.getTargetDpr(isSoftwareGl);
+  renderer.setPixelRatio(curDpr);
   renderer.setSize(width, height);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.02;
   renderer.shadowMap.enabled = !isSoftwareGl;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -168,18 +172,22 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   }
   scene.add(keyLight);
 
-  // Crisp rose-champagne rim backlight carving glowing edges around curved velvet petals
-  const rimLight = new THREE.DirectionalLight(0xffb4c8, 1.85);
+  // Multi-stop rose-crimson & warm champagne-gold rim lights for sharp petal edges and ribbon gleam
+  const rimLight = new THREE.DirectionalLight(0xff9bc2, 1.92);
   rimLight.position.set(-4.5, 4.0, -3.8);
   scene.add(rimLight);
 
+  const goldRimLight = new THREE.DirectionalLight(0xffdca8, 0.7);
+  goldRimLight.position.set(3.8, 3.6, -4.0);
+  scene.add(goldRimLight);
+
   // Subtle colored accent light warming petals from within while preserving deep velvet shadows
-  const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.58, 6.0, 1.9);
+  const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.62, 6.2, 1.85);
   fillLight.position.set(0.25, 2.55, 1.9);
   scene.add(fillLight);
 
   // Secondary warm golden crown kiss light for sparkling highlights on dewdrops & ribbon
-  const crownGlow = new THREE.PointLight(new THREE.Color(template.palette.accent), 0.42, 5.0, 1.9);
+  const crownGlow = new THREE.PointLight(new THREE.Color(template.palette.accent), 0.48, 5.2, 1.85);
   crownGlow.position.set(-0.4, 2.9, 1.2);
   scene.add(crownGlow);
 
@@ -239,16 +247,16 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
 
   const petalMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: isPlushRose ? 0.72 : 0.56,
+    roughness: isPlushRose ? 0.68 : 0.54,
     roughnessMap: textures.petalRoughness,
     metalness: 0.03,
     bumpMap: textures.petalBump,
     bumpScale: 0.03,
-    sheen: isPlushRose ? 0.38 : 0.34,
-    sheenRoughness: isPlushRose ? 0.62 : 0.52,
+    sheen: isPlushRose ? 0.56 : 0.44,
+    sheenRoughness: isPlushRose ? 0.52 : 0.46,
     sheenColor: new THREE.Color(template.palette.secondary),
     emissive: new THREE.Color(template.palette.primary),
-    emissiveIntensity: 0.06,
+    emissiveIntensity: 0.045,
     side: THREE.DoubleSide,
   });
 
@@ -256,13 +264,13 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const innerPetalMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
     color: new THREE.Color(0x8e8e8e),
-    roughness: 0.84,
+    roughness: 0.82,
     roughnessMap: textures.petalRoughness,
     metalness: 0.03,
     bumpMap: textures.petalBump,
     bumpScale: 0.034,
-    sheen: 0.24,
-    sheenRoughness: 0.72,
+    sheen: 0.36,
+    sheenRoughness: 0.64,
     sheenColor: new THREE.Color(template.palette.primary),
     emissive: new THREE.Color(template.palette.primary),
     emissiveIntensity: 0.03,
@@ -271,10 +279,10 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
 
   const leafMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(template.palette.stem).multiplyScalar(0.58),
-    roughness: 0.42,
+    roughness: 0.4,
     metalness: 0.04,
-    clearcoat: 0.34,
-    clearcoatRoughness: 0.36,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.32,
     bumpMap: textures.leafBump,
     bumpScale: 0.026,
     side: THREE.DoubleSide,
@@ -288,14 +296,16 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
 
   const dewMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.03,
+    roughness: 0.02,
     metalness: 0.06,
     transmission: isSoftwareGl ? 0 : 0.94,
-    ior: 1.33,
+    ior: 1.333,
+    reflectivity: 1.0,
     thickness: 0.18,
     clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
     transparent: true,
-    opacity: isSoftwareGl ? 0.78 : 0.98,
+    opacity: isSoftwareGl ? 0.82 : 0.98,
   });
 
   const stamenMat = new THREE.MeshStandardMaterial({
@@ -334,12 +344,12 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     metalness: 0.95,
     clearcoat: 0.6,
   });
-  const vaseRim = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.02, 12, 44), goldMat);
+  const vaseRim = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.02, 16, 48), goldMat);
   vaseRim.rotation.x = Math.PI / 2;
   vaseRim.position.y = 1.65;
   crystalGroup.add(vaseRim);
 
-  const vaseFoot = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.016, 10, 44), goldMat);
+  const vaseFoot = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.016, 14, 48), goldMat);
   vaseFoot.rotation.x = Math.PI / 2;
   vaseFoot.position.y = 0.02;
   crystalGroup.add(vaseFoot);
@@ -352,7 +362,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     opacity: 0.28,
     depthWrite: false,
   });
-  const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), waterMat);
+  const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.32, 48), waterMat);
   waterDisc.rotation.x = -Math.PI / 2;
   waterDisc.position.y = 0.9;
   crystalGroup.add(waterDisc);
@@ -434,7 +444,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       new THREE.Vector3(spec.x * 0.68, spec.y * 0.74, spec.z * 0.68),
       new THREE.Vector3(spec.x, spec.y - 0.06, spec.z),
     ]);
-    const tubeGeo = new THREE.TubeGeometry(curve, 18, idx === 0 ? 0.036 : 0.028, 8, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, 48, idx === 0 ? 0.036 : 0.028, 16, false);
     const stemMesh = new THREE.Mesh(tubeGeo, stemMat);
     stemMesh.castShadow = !isSoftwareGl;
     bouquetRoot.add(stemMesh);
@@ -554,14 +564,25 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const pollenPoints = new THREE.Points(particleGeo, particleMat);
   stageGroup.add(pollenPoints);
 
-  // --- Post-Processing: EffectComposer + Dazzling Luxurious UnrealBloomPass ---
-  const composer = new EffectComposer(renderer);
+  // --- Post-Processing: High-Precision HalfFloat EffectComposer + UnrealBloomPass ---
+  const composerTarget = new THREE.WebGLRenderTarget(
+    Math.max(1, Math.round(width * curDpr)),
+    Math.max(1, Math.round(height * curDpr)),
+    {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+    },
+  );
+  const composer = new EffectComposer(renderer, composerTarget);
+  composer.setPixelRatio(curDpr);
+  composer.setSize(width, height);
   composer.addPass(new RenderPass(scene, camera));
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, width / 2), Math.max(1, height / 2)),
-    0.4, // lush luminous glow on golden stamens, dewdrops, ribbon & fireflies without washing out red petals
-    0.54,
-    0.74,
+    0.38, // lush HDR HalfFloat bloom on stamens, dewdrops, ribbon & fireflies without washing out pale petals
+    0.52,
+    0.86,
   );
   composer.addPass(bloomPass);
   renderer.compile(scene, camera);
@@ -731,6 +752,8 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     if (!entry) return;
     const nw = Math.max(200, Math.floor(entry.contentRect.width));
     const nh = Math.max(180, Math.floor(entry.contentRect.height));
+    curWidth = nw;
+    curHeight = nh;
     const nextAspect = nw / nh;
     camera.fov = computeFov(nextAspect);
     camera.aspect = nextAspect;
@@ -743,6 +766,20 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     }
   });
   ro.observe(container);
+
+  const unsubAdaptiveDpi = adaptiveDpi.subscribe((scrolling) => {
+    if (disposed) return;
+    const nextDpr = adaptiveDpi.getTargetDpr(isSoftwareGl);
+    if (Math.abs(nextDpr - curDpr) < 0.05) return;
+    curDpr = nextDpr;
+    renderer.setPixelRatio(nextDpr);
+    renderer.setSize(curWidth, curHeight);
+    composer?.setPixelRatio(nextDpr);
+    composer?.setSize(curWidth, curHeight);
+    if (!scrolling && !paused) {
+      renderOnce(performance.now());
+    }
+  });
 
   options.onPhaseChange?.(lastPhase);
   renderOnce(performance.now());
@@ -798,6 +835,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       ro.disconnect();
+      unsubAdaptiveDpi();
       controls.removeEventListener('start', onControlsStart);
       controls.removeEventListener('end', onControlsEnd);
       controls.dispose();
@@ -824,6 +862,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       auraMat.dispose();
       particleMat.dispose();
       for (const d of coutureWrap.disposables) d.dispose();
+      composerTarget.dispose();
       composer?.dispose();
       renderer.dispose();
     },

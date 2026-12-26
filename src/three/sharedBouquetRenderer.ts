@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { BloomTemplate, FlowerType } from '../types';
+import { adaptiveDpi } from './adaptiveDpi';
 import { createBotanicalTextures, type BotanicalTextureSet } from './textures';
 import {
   buildButterflyGroup,
@@ -46,13 +47,14 @@ interface CardEntry {
   lastTouchY: number;
   lastDragEndAt: number;
   sceneData: CardSceneData | null;
+  lastRenderedDpr: number;
   lastUsedAt: number;
 }
 
 const VIEWPORT_ROOT_MARGIN = '40px 0px 40px 0px';
 const HERO_FOV = 42;
 const MAX_SWAY_RAD = (15 * Math.PI) / 180;
-const MAX_CENTERED_ANIMATED = 2;
+const MAX_CENTERED_ANIMATED = 1;
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -116,9 +118,11 @@ class SharedBouquetRenderer {
   private vaseFootGeo: THREE.TorusGeometry | null = null;
   private waterDiscGeo: THREE.CircleGeometry | null = null;
 
+  private composerTarget: THREE.WebGLRenderTarget | null = null;
   private frameId = 0;
   private running = false;
   private contextLostHandler: ((e: Event) => void) | null = null;
+  private unsubAdaptiveDpi: (() => void) | null = null;
   private prefersReduced = false;
 
   private ensureInit(): boolean {
@@ -139,7 +143,7 @@ class SharedBouquetRenderer {
       return false;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = adaptiveDpi.getTargetDpr(this.isSoftwareGl);
     this.curDpr = dpr;
     this.curW = 300;
     this.curH = 360;
@@ -156,19 +160,46 @@ class SharedBouquetRenderer {
     };
     renderer.domElement.addEventListener('webglcontextlost', this.contextLostHandler);
 
-    // Exact same EffectComposer + RenderPass + UnrealBloomPass pipeline as full-screen preview
+    // High-Precision HalfFloat EffectComposer + RenderPass + UnrealBloomPass matching full-screen studio
     const dummyScene = new THREE.Scene();
     const dummyCam = new THREE.PerspectiveCamera(HERO_FOV, this.curW / this.curH, 0.1, 32);
-    const composer = new EffectComposer(renderer);
+    const composerTarget = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.round(this.curW * dpr)),
+      Math.max(1, Math.round(this.curH * dpr)),
+      {
+        type: THREE.HalfFloatType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+      },
+    );
+    const composer = new EffectComposer(renderer, composerTarget);
+    composer.setPixelRatio(dpr);
+    composer.setSize(this.curW, this.curH);
     const renderPass = new RenderPass(dummyScene, dummyCam);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, this.curW / 2), Math.max(1, this.curH / 2)),
-      0.36, // luminous UnrealBloomPass matching full-screen preview while preserving sculpted pale petal detail
-      0.52,
-      0.78,
+      0.34, // HDR HalfFloat bloom tuned for glowing dewdrops & fireflies while keeping ivory petals richly sculpted
+      0.5,
+      0.88,
     );
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
+
+    // Re-sharpen paused visible cards back to 8K DPR when fast scroll settles
+    this.unsubAdaptiveDpi = adaptiveDpi.subscribe((scrolling) => {
+      if (!scrolling) {
+        let hasActive = false;
+        for (const entry of this.entries.values()) {
+          if (entry.active) {
+            hasActive = true;
+            break;
+          }
+        }
+        if (hasActive) {
+          this.startLoop();
+        }
+      }
+    });
 
     // Shared PMREM environment reflections
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -177,15 +208,16 @@ class SharedBouquetRenderer {
 
     this.textures = createBotanicalTextures(renderer.capabilities.getMaxAnisotropy());
 
-    // Pre-build shared base geometries once
+    // Pre-build high-segment shared base geometries once
     this.leafGeo = createBotanicalLeafGeometry();
     this.crystalGeo = createCrystalVaseGeometry();
     this.heartGeo = createSculptedHeartGeometry();
     this.floorGeo = new THREE.PlaneGeometry(6.8, 6.8);
     this.shadowGeo = new THREE.PlaneGeometry(2.5, 2.5);
-    this.vaseRimGeo = new THREE.TorusGeometry(0.54, 0.02, 10, 36);
-    this.vaseFootGeo = new THREE.TorusGeometry(0.47, 0.016, 8, 36);
-    this.waterDiscGeo = new THREE.CircleGeometry(0.32, 24);
+    this.vaseRimGeo = new THREE.TorusGeometry(0.54, 0.02, 16, 48);
+    this.vaseFootGeo = new THREE.TorusGeometry(0.47, 0.016, 14, 48);
+    this.waterDiscGeo = new THREE.CircleGeometry(0.32, 48);
+    this.composerTarget = composerTarget;
 
     // IntersectionObserver pauses off-screen cards and activates only visible viewport cards
     this.observer = new IntersectionObserver(
@@ -271,16 +303,20 @@ class SharedBouquetRenderer {
     camera.position.set(0, 0.9, 4.3);
     camera.lookAt(0, 0.0, 0);
 
-    // High-intensity velvet studio lighting rig matching full-screen preview
+    // Multi-stop golden & rose-crimson studio rim lighting rig matching full-screen cinema studio
     scene.add(new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.32));
 
     const keyLight = new THREE.DirectionalLight(0xfff2e0, 1.98);
     keyLight.position.set(4.2, 6.4, 4.8);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffb8cf, 2.05);
+    const rimLight = new THREE.DirectionalLight(0xff9bc2, 2.02);
     rimLight.position.set(-4.5, 4.0, -3.8);
     scene.add(rimLight);
+
+    const goldRimLight = new THREE.DirectionalLight(0xffdca8, 0.68);
+    goldRimLight.position.set(3.8, 3.6, -4.0);
+    scene.add(goldRimLight);
 
     const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.72, 6.2, 1.85);
     fillLight.position.set(0.25, 2.55, 1.9);
@@ -332,29 +368,29 @@ class SharedBouquetRenderer {
     const petalMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(template.palette.primary),
       vertexColors: true,
-      roughness: isPlushRose ? 0.72 : 0.56,
+      roughness: isPlushRose ? 0.68 : 0.54,
       roughnessMap: textures.petalRoughness,
       metalness: 0.03,
       bumpMap: textures.petalBump,
       bumpScale: 0.03,
-      sheen: isPlushRose ? 0.42 : 0.36,
-      sheenRoughness: 0.6,
+      sheen: isPlushRose ? 0.56 : 0.44,
+      sheenRoughness: 0.52,
       sheenColor: new THREE.Color(template.palette.secondary),
       emissive: new THREE.Color(template.palette.primary),
-      emissiveIntensity: 0.04,
+      emissiveIntensity: 0.035,
       side: THREE.DoubleSide,
     });
 
     const innerPetalMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(template.palette.primary).multiplyScalar(0.66),
       vertexColors: true,
-      roughness: 0.84,
+      roughness: 0.82,
       roughnessMap: textures.petalRoughness,
       metalness: 0.03,
       bumpMap: textures.petalBump,
       bumpScale: 0.034,
-      sheen: 0.24,
-      sheenRoughness: 0.72,
+      sheen: 0.36,
+      sheenRoughness: 0.64,
       sheenColor: new THREE.Color(template.palette.primary),
       emissive: new THREE.Color(template.palette.primary),
       emissiveIntensity: 0.03,
@@ -363,10 +399,10 @@ class SharedBouquetRenderer {
 
     const leafMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(template.palette.stem).multiplyScalar(0.62),
-      roughness: 0.42,
+      roughness: 0.4,
       metalness: 0.04,
-      clearcoat: 0.34,
-      clearcoatRoughness: 0.36,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.32,
       bumpMap: textures.leafBump,
       bumpScale: 0.026,
       side: THREE.DoubleSide,
@@ -380,17 +416,20 @@ class SharedBouquetRenderer {
 
     const dewMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.03,
+      roughness: 0.02,
       metalness: 0.08,
+      ior: 1.333,
+      reflectivity: 1.0,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.9,
     });
 
     const stamenMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(template.palette.accent),
       emissive: new THREE.Color(template.palette.accent),
-      emissiveIntensity: 1.25,
+      emissiveIntensity: 1.45,
       roughness: 0.2,
       metalness: 0.35,
     });
@@ -487,7 +526,7 @@ class SharedBouquetRenderer {
         new THREE.Vector3(spec.x * 0.68, spec.y * 0.74, spec.z * 0.68),
         new THREE.Vector3(spec.x, spec.y - 0.06, spec.z),
       ]);
-      const tubeGeo = new THREE.TubeGeometry(curve, 14, idx === 0 ? 0.036 : 0.028, 7, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 48, idx === 0 ? 0.036 : 0.028, 16, false);
       const stemMesh = new THREE.Mesh(tubeGeo, stemMat);
       bouquetRoot.add(stemMesh);
       disposables.push(tubeGeo);
@@ -680,6 +719,7 @@ class SharedBouquetRenderer {
       lastTouchY: 0,
       lastDragEndAt: -Infinity,
       sceneData: prev?.sceneData ?? null,
+      lastRenderedDpr: 0,
       lastUsedAt: performance.now(),
     };
     this.entries.set(id, entry);
@@ -853,6 +893,7 @@ class SharedBouquetRenderer {
       ctx2d.drawImage(renderer.domElement, 0, 0, destW, destH);
     }
     entry.renderedOnce = true;
+    entry.lastRenderedDpr = dpr;
   }
 
   private renderFrame = (now: number) => {
@@ -866,14 +907,19 @@ class SharedBouquetRenderer {
 
     const vh = window.innerHeight;
     const vw = window.innerWidth;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = adaptiveDpi.getTargetDpr(this.isSoftwareGl);
+    const heroActiveInView = Boolean(
+      document.querySelector('[data-testid="bouquet-3d-viewport"][data-paused="false"]'),
+    );
 
     const visible: Array<{ entry: CardEntry; rect: DOMRect; dist: number }> = [];
     let anyActive = false;
+    let anyDragging = false;
 
     for (const entry of this.entries.values()) {
       if (!entry.active) continue;
       anyActive = true;
+      if (entry.dragging) anyDragging = true;
 
       if (!entry.sceneData) {
         entry.sceneData = this.buildCardScene(entry.template);
@@ -899,33 +945,26 @@ class SharedBouquetRenderer {
 
     visible.sort((a, b) => a.dist - b.dist);
 
-    // Strictly animate only the 1-2 cards centered inside the viewport (plus any actively dragged card) at 60fps
+    // Strictly run continuous requestAnimationFrame ONLY on the single most-visible bouquet in the viewport
+    // (When hero #1 bouquet is actively in view at y=0 and user isn't dragging a card, render peeking cards once cleanly and yield rAF to hero!)
     const centeredSet = new Set<string>();
-    for (const item of visible) {
-      if (centeredSet.size < MAX_CENTERED_ANIMATED || item.entry.dragging) {
-        centeredSet.add(item.entry.id);
+    if (!heroActiveInView || anyDragging) {
+      for (const item of visible) {
+        if (centeredSet.size < MAX_CENTERED_ANIMATED || item.entry.dragging) {
+          centeredSet.add(item.entry.id);
+        }
       }
     }
 
-    // Give newly-visible edge cards in multi-column desktop rows 1 crisp full-bloomed snapshot (max 2 renders/frame)
+    // 1) Strictly animate the single most-visible bouquet in the viewport (or dragged card) FIRST
     let rendersUsed = 0;
-    const unrendered = visible.filter((v) => !v.entry.renderedOnce && !centeredSet.has(v.entry.id));
-
-    for (const item of unrendered) {
-      if (rendersUsed >= MAX_CENTERED_ANIMATED) break;
-      const data = item.entry.sceneData!;
-      this.applyPose(item.entry, data, now, 5.2);
-      this.renderCardToCanvas(item.entry, data, item.rect, dpr);
-      item.entry.el.setAttribute('data-3d-state', 'paused');
-      rendersUsed += 1;
-    }
-
     for (const item of visible) {
       if (!centeredSet.has(item.entry.id)) {
         item.entry.el.setAttribute('data-3d-state', 'paused');
         continue;
       }
       if (rendersUsed >= MAX_CENTERED_ANIMATED && !item.entry.dragging) {
+        item.entry.el.setAttribute('data-3d-state', 'paused');
         continue;
       }
       const data = item.entry.sceneData!;
@@ -933,6 +972,32 @@ class SharedBouquetRenderer {
       this.applyPose(item.entry, data, now);
       this.renderCardToCanvas(item.entry, data, item.rect, dpr);
       rendersUsed += 1;
+    }
+
+    // 2) Render crisp bloomed snapshots for newly visible secondary cards without stalling the active bouquet
+    const isScrollingNow = adaptiveDpi.isScrolling();
+    const needsCrispSnapshot = visible.filter(
+      (v) =>
+        !centeredSet.has(v.entry.id) &&
+        (!v.entry.renderedOnce || (!isScrollingNow && Math.abs(v.entry.lastRenderedDpr - dpr) > 0.1)),
+    );
+
+    const maxSnapshots = heroActiveInView ? 4 : isScrollingNow ? 1 : 2;
+    let snapCount = 0;
+    for (const item of needsCrispSnapshot) {
+      if (snapCount >= maxSnapshots) break;
+      const data = item.entry.sceneData!;
+      this.applyPose(item.entry, data, now, 5.2);
+      this.renderCardToCanvas(item.entry, data, item.rect, dpr);
+      item.entry.el.setAttribute('data-3d-state', 'paused');
+      snapCount += 1;
+      rendersUsed += 1;
+    }
+
+    // Halt GPU rAF work completely if hero is handling the active loop and all peeking cards have their crisp snapshot
+    if (centeredSet.size === 0 && rendersUsed === 0 && needsCrispSnapshot.length === 0) {
+      this.running = false;
+      return;
     }
 
     this.scheduleNext();
@@ -957,6 +1022,15 @@ class SharedBouquetRenderer {
     this.running = false;
     window.cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
+  }
+
+  public wakeIfNeeded() {
+    for (const entry of this.entries.values()) {
+      if (entry.active) {
+        this.startLoop();
+        break;
+      }
+    }
   }
 }
 
