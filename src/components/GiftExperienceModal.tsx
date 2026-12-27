@@ -58,6 +58,9 @@ export function GiftExperienceModal({
 
   useEffect(() => {
     onReceiverStep?.(stage === 'sealed' ? 1 : stage === 'prompt' ? 2 : 3);
+    if (stage === 'sealed') {
+      void import('../three/bouquetScene');
+    }
     if (stage === 'bloom') {
       startMusicBox();
     } else {
@@ -145,12 +148,8 @@ export function GiftExperienceModal({
       triggerVibeBurst(cx, cy, 42, true);
       triggerVibeBurst(window.innerWidth / 2, window.innerHeight * 0.45, 28, true);
       triggerConfettiCelebration();
-      setUnboxing(true);
-      window.setTimeout(() => {
-        setStage('bloom');
-        setUnboxing(false);
-        unboxingStartedRef.current = false;
-      }, 520);
+      setStage('bloom');
+      setUnboxing(false);
     },
     [stage, unboxing],
   );

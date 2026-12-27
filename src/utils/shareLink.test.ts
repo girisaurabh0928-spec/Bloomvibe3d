@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildRichShareHtml,
+  buildShareMessage,
   buildShareUrl,
   buildShortShareUrl,
   decodeUtf8Token,
   encodeUtf8Token,
   parseShareParams,
   SHARE_LINK_TEXT,
+  SHARE_MESSAGE_HEADER,
 } from './shareLink';
 
 test('UTF-8 share link round-trips emojis, accents, and punctuation safely', () => {
@@ -25,15 +27,15 @@ test('UTF-8 share link round-trips emojis, accents, and punctuation safely', () 
   assert.deepEqual(parsed, payload);
 });
 
-test('ultra-tiny short share URL uses ?t=N and produces exact rich HTML anchor', () => {
+test('short share URL includes ?gift=1&t=N and formats exact share message', () => {
   const shortUrl = buildShortShareUrl('https://bloomvibe3d.app', '001', '/');
-  assert.equal(shortUrl, 'https://bloomvibe3d.app/?t=1');
+  assert.equal(shortUrl, 'https://bloomvibe3d.app/?gift=1&t=1');
 
   const unchangedMsgUrl = buildShortShareUrl('https://bloomvibe3d.app', '001', '/', {
     message: 'Default note',
     defaultMessage: 'Default note',
   });
-  assert.equal(unchangedMsgUrl, 'https://bloomvibe3d.app/?t=1');
+  assert.equal(unchangedMsgUrl, 'https://bloomvibe3d.app/?gift=1&t=1');
 
   const customUrl = buildShortShareUrl('https://bloomvibe3d.app', '001', '/', {
     question: 'Will you go to Paris?',
@@ -48,15 +50,26 @@ test('ultra-tiny short share URL uses ?t=N and produces exact rich HTML anchor',
   assert.equal(parsedCustom?.toName, 'Maya');
   assert.equal(parsedCustom?.fromName, 'Liam');
   const sp = new URLSearchParams(customQuery);
+  assert.equal(sp.get('gift'), '1');
   assert.equal(sp.get('q'), 'Will you go to Paris?');
   assert.equal(sp.get('y'), 'Oui! 💖');
   assert.equal(sp.get('n'), 'Nope');
 
-  const parsed = parseShareParams('?t=1');
+  const parsed = parseShareParams('?gift=1&t=1');
   assert.equal(parsed?.templateId, '001');
 
+  const expectedMessage = `${SHARE_MESSAGE_HEADER}\n${shortUrl}`;
+  assert.equal(buildShareMessage(shortUrl), expectedMessage);
+  assert.equal(
+    expectedMessage,
+    '🎁✨ Open Babe, This is for You ❤️ ✨🎁\n👇 Tap to unwrap your surprise:\nhttps://bloomvibe3d.app/?gift=1&t=1',
+  );
+
   const html = buildRichShareHtml(shortUrl);
-  assert.equal(html, `<a href="https://bloomvibe3d.app/?t=1">${SHARE_LINK_TEXT}</a>`);
+  assert.equal(
+    html,
+    '🎁✨ Open Babe, This is for You ❤️ ✨🎁<br/>👇 Tap to unwrap your surprise:<br/><a href="https://bloomvibe3d.app/?gift=1&amp;t=1">https://bloomvibe3d.app/?gift=1&amp;t=1</a>',
+  );
   assert.equal(SHARE_LINK_TEXT, 'Babe, this is for you — click here ❤️');
 });
 

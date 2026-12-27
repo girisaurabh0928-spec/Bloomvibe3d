@@ -11,6 +11,12 @@ function cleanText(value: string | null | undefined, maxLen: number): string {
 }
 
 export const SHARE_LINK_TEXT = 'Babe, this is for you — click here ❤️';
+export const SHARE_MESSAGE_HEADER = '🎁✨ Open Babe, This is for You ❤️ ✨🎁\n👇 Tap to unwrap your surprise:';
+export const SHARE_MESSAGE_PREFIX = `${SHARE_MESSAGE_HEADER}\n`;
+
+export function buildShareMessage(url: string): string {
+  return `${SHARE_MESSAGE_PREFIX}${url}`;
+}
 
 export interface ShortShareCustomFields {
   toName?: string;
@@ -36,6 +42,7 @@ export function buildShortShareUrl(
   const cleanOrigin = baseOrigin.replace(/\/+$/, '');
   const numeric = String(parseInt(templateId.replace(/^#/, ''), 10) || 1);
   const params = new URLSearchParams();
+  params.set('gift', '1');
   params.set('t', numeric);
 
   if (custom) {
@@ -63,7 +70,8 @@ export function buildShortShareUrl(
  */
 export function buildRichShareHtml(shortUrl: string): string {
   const escapedHref = shortUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  return `<a href="${escapedHref}">${SHARE_LINK_TEXT}</a>`;
+  const escapedText = shortUrl.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `🎁✨ Open Babe, This is for You ❤️ ✨🎁<br/>👇 Tap to unwrap your surprise:<br/><a href="${escapedHref}">${escapedText}</a>`;
 }
 
 /**

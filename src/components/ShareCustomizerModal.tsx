@@ -5,8 +5,10 @@ import { formatTemplateNumber } from '../data/templates';
 import { INSPIRE_LOVE_NOTES } from '../data/loveNotes';
 import {
   buildRichShareHtml,
+  buildShareMessage,
   buildShortShareUrl,
   SHARE_LINK_TEXT,
+  SHARE_MESSAGE_HEADER,
 } from '../utils/shareLink';
 import { LuxuryGiftBox } from './LuxuryGiftBox';
 import { AdSlot } from './AdSlot';
@@ -55,9 +57,11 @@ export function ShareCustomizerModal({
     });
   }, [template.id, template.defaultMessage, toName, message, fromName, question, yesLabel, noLabel]);
 
+  const shareMessage = useMemo(() => buildShareMessage(shareUrl), [shareUrl]);
+
   const whatsappShareUrl = useMemo(
-    () => `https://wa.me/?text=${encodeURIComponent(`${SHARE_LINK_TEXT}\n${shareUrl}`)}`,
-    [shareUrl],
+    () => `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
+    [shareMessage],
   );
 
   const handleInspire = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -72,7 +76,7 @@ export function ShareCustomizerModal({
     onVibe(e);
     onStepChange?.(5);
     const htmlPayload = buildRichShareHtml(shareUrl);
-    const plainPayload = `${SHARE_LINK_TEXT}\n${shareUrl}`;
+    const plainPayload = shareMessage;
     let copiedRich = false;
 
     try {
@@ -108,19 +112,19 @@ export function ShareCustomizerModal({
   const handleNativeShare = async (e: React.MouseEvent<HTMLButtonElement>) => {
     onVibe(e);
     onStepChange?.(5);
+    // Always copy the exact formatted message + ?gift=1 URL first so clipboard is ready immediately
+    await handleCopyLink(e);
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: `A 3D Gift For ${toName.trim() || 'You'} — BloomVibe3D`,
-          text: SHARE_LINK_TEXT,
+          title: 'Tap to Open 🎁',
+          text: SHARE_MESSAGE_HEADER,
           url: shareUrl,
         });
-        return;
       } catch {
-        // User cancelled share sheet
+        // User cancelled share sheet; exact message is already copied
       }
     }
-    await handleCopyLink(e);
   };
 
   const handlePreview = (e: React.MouseEvent<HTMLButtonElement>) => {
