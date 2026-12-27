@@ -29,15 +29,18 @@ export function TemplateCard({
     if (!el || !canvas) return;
     let cancelled = false;
     let unregister: (() => void) | undefined;
-
-    void import('../three/sharedBouquetRenderer').then(({ sharedBouquetRenderer }) => {
+    const rafId = window.requestAnimationFrame(() => {
       if (cancelled) return;
-      rendererRef.current = sharedBouquetRenderer;
-      unregister = sharedBouquetRenderer.register(template, el, canvas);
+      void import('../three/sharedBouquetRenderer').then(({ sharedBouquetRenderer }) => {
+        if (cancelled) return;
+        rendererRef.current = sharedBouquetRenderer;
+        unregister = sharedBouquetRenderer.register(template, el, canvas);
+      });
     });
 
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(rafId);
       unregister?.();
     };
   }, [template]);

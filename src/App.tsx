@@ -11,11 +11,28 @@ import {
 import type { BloomTemplate, CategoryId, SharePayload } from './types';
 import { parseShareParams } from './utils/shareLink';
 import { isSoundEnabled, playChime, setSoundEnabled, unlockAudio } from './utils/audio';
-import { ParticleBurstOverlay, triggerVibeBurst } from './components/ParticleBurstOverlay';
+import { completePreloader, setPreloaderProgress } from './utils/preloader';
 import { Bouquet3DViewport } from './components/Bouquet3DViewport';
 import { TemplateCard } from './components/TemplateCard';
 import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
 import { AdSlot } from './components/AdSlot';
+
+const ParticleBurstOverlay = lazy(() =>
+  import('./components/ParticleBurstOverlay').then((m) => ({ default: m.ParticleBurstOverlay })),
+);
+
+let cachedBurstFn: ((x: number, y: number, count?: number, celebration?: boolean) => void) | null =
+  null;
+function fireSparkleBurst(x: number, y: number, count = 14, celebration = false): void {
+  if (cachedBurstFn) {
+    cachedBurstFn(x, y, count, celebration);
+    return;
+  }
+  void import('./components/ParticleBurstOverlay').then((m) => {
+    cachedBurstFn = m.triggerVibeBurst;
+    m.triggerVibeBurst(x, y, count, celebration);
+  });
+}
 
 const MiniGamesSection = lazy(() =>
   import('./components/MiniGamesSection').then((m) => ({ default: m.MiniGamesSection })),
@@ -139,9 +156,15 @@ export default function App() {
       template: matched,
       payload: parsed,
       locked: matched.kind === 'uncatchable',
+      skipSeal: true,
       isReceiverLink: true,
     });
     setReceiverStep(1);
+  }, []);
+
+  const handleHeroReady = useCallback(() => {
+    setPreloaderProgress(96);
+    completePreloader();
   }, []);
 
   const triggerVibe = useCallback(
@@ -151,7 +174,7 @@ export default function App() {
       if (event) {
         const x = event.clientX || window.innerWidth / 2;
         const y = event.clientY || window.innerHeight / 2;
-        triggerVibeBurst(x, y, 14, false);
+        fireSparkleBurst(x, y, 14, false);
       }
     },
     [],
@@ -254,7 +277,7 @@ export default function App() {
     if (next) {
       unlockAudio();
       playChime(1.2);
-      triggerVibeBurst(e.clientX, e.clientY, 10, false);
+      fireSparkleBurst(e.clientX, e.clientY, 10, false);
     }
   };
 
@@ -316,7 +339,9 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh] overflow-x-hidden">
-      <ParticleBurstOverlay />
+      <Suspense fallback={null}>
+        <ParticleBurstOverlay />
+      </Suspense>
 
       {/* Top Bar Contract: Brand | Nav Links | 1 Primary Action */}
       <header className="glass-nav sticky top-0 z-40">
@@ -516,7 +541,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Compact Live #1 Glowing 3D Bouquet */}
+        {/* Live #1 Glowing 3D Blooming Rose Bouquet */}
         <div className="pb-3 sm:pb-4">
           <Bouquet3DViewport
             template={heroTemplate}
@@ -524,6 +549,7 @@ export default function App() {
             showDedication={false}
             initialElapsed={0}
             paused={anyModalOpen}
+            onFirstFrameReady={handleHeroReady}
             viewportClassName="h-[44dvh] sm:h-[48dvh]"
             className="shadow-2xl shadow-[#000]/60"
           />

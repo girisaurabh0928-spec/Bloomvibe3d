@@ -19,6 +19,7 @@ interface Bouquet3DViewportProps {
   className?: string;
   viewportClassName?: string;
   onPhaseChange?: (phase: 'stems' | 'petals' | 'sway') => void;
+  onFirstFrameReady?: () => void;
 }
 
 export function Bouquet3DViewport({
@@ -35,12 +36,15 @@ export function Bouquet3DViewport({
   className = '',
   viewportClassName,
   onPhaseChange,
+  onFirstFrameReady,
 }: Bouquet3DViewportProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<BouquetSceneController | null>(null);
   const onPhaseRef = useRef(onPhaseChange);
   onPhaseRef.current = onPhaseChange;
+  const onReadyRef = useRef(onFirstFrameReady);
+  onReadyRef.current = onFirstFrameReady;
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [inView, setInView] = useState(true);
@@ -75,47 +79,54 @@ export function Bouquet3DViewport({
     let cancelled = false;
     let rafId = 0;
 
-    const timerId = window.setTimeout(() => {
-      rafId = window.requestAnimationFrame(() => {
-        if (cancelled) return;
-        void import('../three/bouquetScene')
-          .then(({ createBouquetScene }) => {
-            if (cancelled) return;
-            try {
-              const ctrl = createBouquetScene({
-                container: mount,
-                template,
-                vessel: Number(template.id) % 2 === 0 ? 'crystal' : 'silk',
-                showButterflies: true,
-                compact,
-                initialElapsed,
-                paused,
-                onPhaseChange: (p) => {
-                  setPhase(p);
-                  onPhaseRef.current?.(p);
-                },
-                onContextLost: () => setWebglFailed(true),
-              });
-              if (cancelled) {
-                ctrl.dispose();
-                return;
-              }
-              controllerRef.current = ctrl;
-              setVessel(Number(template.id) % 2 === 0 ? 'crystal' : 'silk');
-              setButterflies(true);
-            } catch {
-              setWebglFailed(true);
+    rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      void import('../three/bouquetScene')
+        .then(({ createBouquetScene }) => {
+          if (cancelled) return;
+          try {
+            const ctrl = createBouquetScene({
+              container: mount,
+              template,
+              vessel: Number(template.id) % 2 === 0 ? 'crystal' : 'silk',
+              showButterflies: true,
+              compact,
+              initialElapsed,
+              paused,
+              onPhaseChange: (p) => {
+                setPhase(p);
+                onPhaseRef.current?.(p);
+              },
+              onFirstFrameReady: () => {
+                onReadyRef.current?.();
+              },
+              onContextLost: () => {
+                setWebglFailed(true);
+                onReadyRef.current?.();
+              },
+            });
+            if (cancelled) {
+              ctrl.dispose();
+              return;
             }
-          })
-          .catch(() => {
-            if (!cancelled) setWebglFailed(true);
-          });
-      });
-    }, 30);
+            controllerRef.current = ctrl;
+            setVessel(Number(template.id) % 2 === 0 ? 'crystal' : 'silk');
+            setButterflies(true);
+          } catch {
+            setWebglFailed(true);
+            onReadyRef.current?.();
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setWebglFailed(true);
+            onReadyRef.current?.();
+          }
+        });
+    });
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timerId);
       window.cancelAnimationFrame(rafId);
       controllerRef.current?.dispose();
       controllerRef.current = null;

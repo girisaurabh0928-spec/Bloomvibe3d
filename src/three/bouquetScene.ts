@@ -29,6 +29,7 @@ export interface BouquetSceneOptions {
   initialElapsed?: number;
   paused?: boolean;
   onPhaseChange?: (phase: 'stems' | 'petals' | 'sway') => void;
+  onFirstFrameReady?: () => void;
   onContextLost?: () => void;
 }
 
@@ -838,6 +839,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
 
   options.onPhaseChange?.(lastPhase);
   renderOnce(performance.now());
+  options.onFirstFrameReady?.();
   if (!paused && !tabHidden && !prefersReduced) {
     if (isSoftwareGl) {
       afterDraw(() => tick(performance.now()));

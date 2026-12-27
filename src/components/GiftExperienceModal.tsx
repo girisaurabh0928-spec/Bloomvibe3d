@@ -38,7 +38,9 @@ export function GiftExperienceModal({
     skipSeal ? 'bloom' : isReceiverLink ? 'sealed' : isUncatchable ? 'prompt' : 'sealed',
   );
   const [unboxing, setUnboxing] = useState(false);
-  const [yesAccepted, setYesAccepted] = useState(skipSeal || !isUncatchable);
+  const [yesAccepted, setYesAccepted] = useState(
+    (skipSeal && !isReceiverLink) || !isUncatchable,
+  );
   const [replayKey, setReplayKey] = useState(0);
   const [evasionAttempts, setEvasionAttempts] = useState(0);
   const [yesScale, setYesScale] = useState(1);
