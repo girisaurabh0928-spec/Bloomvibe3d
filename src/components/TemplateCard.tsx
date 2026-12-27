@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { formatTemplateNumber } from '../data/templates';
 import type { BloomTemplate } from '../types';
-import { sharedBouquetRenderer } from '../three/sharedBouquetRenderer';
+
+type SharedRenderer = typeof import('../three/sharedBouquetRenderer')['sharedBouquetRenderer'];
 
 interface TemplateCardProps {
   template: BloomTemplate;
@@ -18,6 +19,7 @@ export function TemplateCard({
 }: TemplateCardProps) {
   const slotRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<SharedRenderer | null>(null);
   const draggingRef = useRef(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -25,7 +27,19 @@ export function TemplateCard({
     const el = slotRef.current;
     const canvas = canvasRef.current;
     if (!el || !canvas) return;
-    return sharedBouquetRenderer.register(template, el, canvas);
+    let cancelled = false;
+    let unregister: (() => void) | undefined;
+
+    void import('../three/sharedBouquetRenderer').then(({ sharedBouquetRenderer }) => {
+      if (cancelled) return;
+      rendererRef.current = sharedBouquetRenderer;
+      unregister = sharedBouquetRenderer.register(template, el, canvas);
+    });
+
+    return () => {
+      cancelled = true;
+      unregister?.();
+    };
   }, [template]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -33,7 +47,7 @@ export function TemplateCard({
     touchStartRef.current = { x: e.clientX, y: e.clientY };
     if (e.pointerType === 'mouse') {
       draggingRef.current = true;
-      sharedBouquetRenderer.startDrag(template.id, e.clientX, e.clientY);
+      rendererRef.current?.startDrag(template.id, e.clientX, e.clientY);
       e.currentTarget.setPointerCapture?.(e.pointerId);
     }
   };
@@ -41,7 +55,7 @@ export function TemplateCard({
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse') {
       if (!draggingRef.current) return;
-      sharedBouquetRenderer.moveDrag(template.id, e.clientX, e.clientY);
+      rendererRef.current?.moveDrag(template.id, e.clientX, e.clientY);
       return;
     }
 
@@ -53,20 +67,20 @@ export function TemplateCard({
       const dy = Math.abs(e.clientY - start.y);
       if (dx > 8 && dx > dy * 1.2) {
         draggingRef.current = true;
-        sharedBouquetRenderer.startDrag(template.id, e.clientX, e.clientY);
+        rendererRef.current?.startDrag(template.id, e.clientX, e.clientY);
       } else if (dy > 10) {
         touchStartRef.current = null;
       }
       return;
     }
-    sharedBouquetRenderer.moveDrag(template.id, e.clientX, e.clientY);
+    rendererRef.current?.moveDrag(template.id, e.clientX, e.clientY);
   };
 
   const handlePointerUp = () => {
     touchStartRef.current = null;
     if (draggingRef.current) {
       draggingRef.current = false;
-      sharedBouquetRenderer.endDrag(template.id);
+      rendererRef.current?.endDrag(template.id);
     }
   };
 
@@ -82,7 +96,7 @@ export function TemplateCard({
       {/* Tiny floating #N badge strictly in top-left corner above the HD 3D canvas */}
       <span
         data-testid={`card-number-${num}`}
-        className="font-mono-code pointer-events-none absolute left-2.5 top-2.5 z-20 rounded-md border border-white/12 bg-[#160e1c]/82 px-2 py-0.5 text-[11px] font-semibold text-[#f5d6ba] backdrop-blur-sm"
+        className="font-mono-code pointer-events-none absolute left-2.5 top-2.5 z-20 rounded-md border border-white/12 bg-[#160e1c]/92 px-2 py-0.5 text-[11px] font-semibold text-[#f5d6ba]"
       >
         #{num}
       </span>
@@ -104,6 +118,8 @@ export function TemplateCard({
       >
         <canvas
           ref={canvasRef}
+          width={300}
+          height={360}
           aria-hidden="true"
           className="pointer-events-none block h-full w-full"
         />

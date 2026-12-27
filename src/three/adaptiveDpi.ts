@@ -2,8 +2,7 @@
  * Adaptive Device-Tier GPU Scaling controller.
  *
  * Automatically detects low-memory/mobile devices (hardwareConcurrency <= 4 or mobile UA)
- * and dynamically steps pixelRatio to 1.25 during active motion (scroll, wheel, touch, or drag),
- * stepping back up to 2.0 when idle for ultra-crisp stills at locked 60fps.
+ * and caps pixelRatio at 1.5 when idle (stepping down to 1.25 during active motion, or 1.1 on low-tier devices).
  */
 
 type AdaptiveListener = (inMotion: boolean, dpr: number) => void;
@@ -70,10 +69,10 @@ class AdaptiveDpiController {
   public getTargetDpr(_isSoftwareGl = false): number {
     const base = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     if (this.inMotion) {
-      // Dynamic 1.25 DPR during active scroll/drag motion on capable/low-tier displays
-      return Math.min(base, 1.25);
+      const motionCap = this.isLowTier() ? 1.1 : 1.25;
+      return Math.min(base, motionCap);
     }
-    return Math.min(base, 2);
+    return Math.min(base, 1.5);
   }
 
   public isScrolling(): boolean {

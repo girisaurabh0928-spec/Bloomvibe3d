@@ -19,40 +19,54 @@ export function AdSlot({ slotNumber, label = 'Advertisement', compact = false, o
 
     let observer: IntersectionObserver | null = null;
     let delayTimer = 0;
+    let idleHandle = 0;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+
+    const startObserving = () => {
+      if (typeof IntersectionObserver === 'undefined') {
+        setVisible(true);
+        if (!countedRef.current) {
+          countedRef.current = true;
+          onImpression?.(slotId);
+        }
+        return;
+      }
+
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              setVisible(true);
+              if (!countedRef.current) {
+                countedRef.current = true;
+                onImpression?.(slotId);
+              }
+              observer?.disconnect();
+            }
+          }
+        },
+        { rootMargin: '120px 0px' },
+      );
+
+      observer.observe(el);
+    };
 
     const rafId = window.requestAnimationFrame(() => {
-      delayTimer = window.setTimeout(() => {
-        if (typeof IntersectionObserver === 'undefined') {
-          setVisible(true);
-          if (!countedRef.current) {
-            countedRef.current = true;
-            onImpression?.(slotId);
-          }
-          return;
-        }
-
-        observer = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (entry.isIntersecting) {
-                setVisible(true);
-                if (!countedRef.current) {
-                  countedRef.current = true;
-                  onImpression?.(slotId);
-                }
-                observer?.disconnect();
-              }
-            }
-          },
-          { rootMargin: '120px 0px' },
-        );
-
-        observer.observe(el);
-      }, 140);
+      if (typeof win.requestIdleCallback === 'function') {
+        idleHandle = win.requestIdleCallback(startObserving, { timeout: 600 });
+      } else {
+        delayTimer = window.setTimeout(startObserving, 180);
+      }
     });
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      if (idleHandle && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleHandle);
+      }
       window.clearTimeout(delayTimer);
       observer?.disconnect();
     };

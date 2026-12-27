@@ -275,9 +275,10 @@ export function GiftExperienceModal({
                     noPos
                       ? {
                           position: 'absolute',
-                          left: `${noPos.x}px`,
-                          top: `${noPos.y}px`,
-                          transition: 'left 180ms cubic-bezier(0.16, 1, 0.3, 1), top 180ms cubic-bezier(0.16, 1, 0.3, 1)',
+                          left: 0,
+                          top: 0,
+                          transform: `translate3d(${noPos.x}px, ${noPos.y}px, 0)`,
+                          transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
                         }
                       : {
                           position: 'absolute',
@@ -370,10 +371,10 @@ export function GiftExperienceModal({
                         noPos
                           ? {
                               position: 'absolute',
-                              left: `${noPos.x}px`,
-                              top: `${noPos.y}px`,
-                              transition:
-                                'left 180ms cubic-bezier(0.16, 1, 0.3, 1), top 180ms cubic-bezier(0.16, 1, 0.3, 1)',
+                              left: 0,
+                              top: 0,
+                              transform: `translate3d(${noPos.x}px, ${noPos.y}px, 0)`,
+                              transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
                             }
                           : {
                               position: 'absolute',

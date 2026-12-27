@@ -2,21 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adaptiveDpi, detectLowTierDevice } from './adaptiveDpi.ts';
 
-test('adaptiveDpi caps idle resolution at 2.0 and steps to 1.25 during motion', () => {
+test('adaptiveDpi caps idle resolution at 1.5 and steps down during motion', () => {
   const originalWindow = (globalThis as { window?: unknown }).window;
   try {
     (globalThis as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 1 };
     assert.equal(adaptiveDpi.getTargetDpr(false), 1);
 
     (globalThis as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 2 };
-    assert.equal(adaptiveDpi.getTargetDpr(false), 2);
+    assert.equal(adaptiveDpi.getTargetDpr(false), 1.5);
 
     (globalThis as { window: { devicePixelRatio: number } }).window = { devicePixelRatio: 3 };
-    assert.equal(adaptiveDpi.getTargetDpr(false), 2);
+    assert.equal(adaptiveDpi.getTargetDpr(false), 1.5);
 
-    // Trigger motion -> clamps to 1.25 on 2x/3x screens
+    // Trigger motion -> steps down to <= 1.25 on high-DPI screens
     adaptiveDpi.markMotion();
-    assert.equal(adaptiveDpi.getTargetDpr(false), 1.25);
+    const motionDpr = adaptiveDpi.getTargetDpr(false);
+    assert.ok(motionDpr <= 1.25 && motionDpr >= 1);
   } finally {
     if (originalWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;

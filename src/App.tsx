@@ -15,8 +15,11 @@ import { ParticleBurstOverlay, triggerVibeBurst } from './components/ParticleBur
 import { Bouquet3DViewport } from './components/Bouquet3DViewport';
 import { TemplateCard } from './components/TemplateCard';
 import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
-import { MiniGamesSection } from './components/MiniGamesSection';
 import { AdSlot } from './components/AdSlot';
+
+const MiniGamesSection = lazy(() =>
+  import('./components/MiniGamesSection').then((m) => ({ default: m.MiniGamesSection })),
+);
 
 const CodeModal = lazy(() =>
   import('./components/CodeModal').then((m) => ({ default: m.CodeModal })),
@@ -633,36 +636,46 @@ export default function App() {
         </section>
 
         {/* 10 Interactive Mini-Games + Custom Question No-Escape Builder */}
-        <MiniGamesSection
-          onLaunchCustomYesLock={({
-            toName,
-            fromName,
-            question,
-            yesLabel,
-            noLabel,
-            successMessage,
-          }) => {
-            const customTemplate: BloomTemplate = {
-              ...FIRST_UNCATCHABLE,
-              kind: 'uncatchable',
-              headline: question,
-              subtitle: 'Go on — try tapping No if you think you can catch it.',
+        <Suspense
+          fallback={
+            <section
+              id="mini-games"
+              className="section-perf-contain min-h-[420px] pt-16"
+              aria-hidden="true"
+            />
+          }
+        >
+          <MiniGamesSection
+            onLaunchCustomYesLock={({
+              toName,
+              fromName,
+              question,
               yesLabel,
               noLabel,
-              defaultMessage: successMessage,
-            };
-            setGiftState({
-              template: customTemplate,
-              payload: {
-                templateId: customTemplate.id,
-                toName,
-                message: successMessage,
-                fromName,
-              },
-              locked: true,
-            });
-          }}
-        />
+              successMessage,
+            }) => {
+              const customTemplate: BloomTemplate = {
+                ...FIRST_UNCATCHABLE,
+                kind: 'uncatchable',
+                headline: question,
+                subtitle: 'Go on — try tapping No if you think you can catch it.',
+                yesLabel,
+                noLabel,
+                defaultMessage: successMessage,
+              };
+              setGiftState({
+                template: customTemplate,
+                payload: {
+                  templateId: customTemplate.id,
+                  toName,
+                  message: successMessage,
+                  fromName,
+                },
+                locked: true,
+              });
+            }}
+          />
+        </Suspense>
 
         {/* 10-Step Engagement Funnel Section */}
         <section id="how-it-works" className="section-perf-contain scroll-mt-24 pt-16">

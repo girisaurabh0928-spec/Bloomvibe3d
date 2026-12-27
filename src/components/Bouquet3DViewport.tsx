@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, RotateCcw, Sparkles, Compass } from 'lucide-react';
 import type { BloomTemplate } from '../types';
 import { formatTemplateNumber } from '../data/templates';
-import { createBouquetScene, type BouquetSceneController } from '../three/bouquetScene';
+import type { BouquetSceneController } from '../three/bouquetScene';
 import type { VesselStyle } from '../three/botanicalGeometry';
-import { sharedBouquetRenderer } from '../three/sharedBouquetRenderer';
 
 interface Bouquet3DViewportProps {
   template: BloomTemplate;
@@ -79,33 +78,40 @@ export function Bouquet3DViewport({
     const timerId = window.setTimeout(() => {
       rafId = window.requestAnimationFrame(() => {
         if (cancelled) return;
-        try {
-          const ctrl = createBouquetScene({
-            container: mount,
-            template,
-            vessel: Number(template.id) % 2 === 0 ? 'crystal' : 'silk',
-            showButterflies: true,
-            compact,
-            initialElapsed,
-            paused,
-            onPhaseChange: (p) => {
-              setPhase(p);
-              onPhaseRef.current?.(p);
-            },
-            onContextLost: () => setWebglFailed(true),
+        void import('../three/bouquetScene')
+          .then(({ createBouquetScene }) => {
+            if (cancelled) return;
+            try {
+              const ctrl = createBouquetScene({
+                container: mount,
+                template,
+                vessel: Number(template.id) % 2 === 0 ? 'crystal' : 'silk',
+                showButterflies: true,
+                compact,
+                initialElapsed,
+                paused,
+                onPhaseChange: (p) => {
+                  setPhase(p);
+                  onPhaseRef.current?.(p);
+                },
+                onContextLost: () => setWebglFailed(true),
+              });
+              if (cancelled) {
+                ctrl.dispose();
+                return;
+              }
+              controllerRef.current = ctrl;
+              setVessel(Number(template.id) % 2 === 0 ? 'crystal' : 'silk');
+              setButterflies(true);
+            } catch {
+              setWebglFailed(true);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) setWebglFailed(true);
           });
-          if (cancelled) {
-            ctrl.dispose();
-            return;
-          }
-          controllerRef.current = ctrl;
-          setVessel(Number(template.id) % 2 === 0 ? 'crystal' : 'silk');
-          setButterflies(true);
-        } catch {
-          setWebglFailed(true);
-        }
       });
-    }, 50);
+    }, 30);
 
     return () => {
       cancelled = true;
@@ -121,7 +127,9 @@ export function Bouquet3DViewport({
     const isPaused = paused || !inView;
     controllerRef.current?.setPaused(isPaused);
     if (!inView && !paused) {
-      sharedBouquetRenderer.wakeIfNeeded();
+      void import('../three/sharedBouquetRenderer').then(({ sharedBouquetRenderer }) => {
+        sharedBouquetRenderer.wakeIfNeeded();
+      });
     }
   }, [paused, inView]);
 

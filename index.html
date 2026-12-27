@@ -12,13 +12,33 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
     <link
       href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body class="bg-[#0d0910] text-[#faf3f5] antialiased selection:bg-[#f45b84]/35 selection:text-white">
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100dvh;background:#0d0910;color:#faf3f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
+        <div style="height:52px;border-bottom:1px solid rgba(255,215,228,.09);display:flex;align-items:center;padding:0 16px;font-weight:600;font-size:18px;letter-spacing:-.02em">
+          BloomVibe3D
+        </div>
+        <div style="max-width:80rem;margin:0 auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px">
+          <div style="width:100%;height:44dvh;border-radius:16px;border:1px solid rgba(255,255,255,.1);background:radial-gradient(ellipse 68% 60% at 50% 46%,rgba(244,91,132,.22),#110a15 72%);display:flex;align-items:center;justify-content:center;color:#f5d6ba;font-size:13px">
+            Loading 3D studio…
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -21,6 +21,7 @@ export interface AnimatedButterfly {
   heightBase: number;
   phase: number;
   flapSpeed: number;
+  disposables: Array<{ dispose: () => void }>;
 }
 
 // Singleton shared geometry/material pools reused across all 131 bouquets in RAM
@@ -62,12 +63,12 @@ let sharedButterflyAssets: {
 function createRibbonStripGeometry(
   curve: THREE.CatmullRomCurve3,
   width: number,
-  segments = 48,
+  segments = 24,
   twistFn?: (t: number) => number,
   taperEnd = false,
 ): THREE.BufferGeometry {
   const frames = curve.computeFrenetFrames(segments, false);
-  const wSeg = 4;
+  const wSeg = 3;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -152,8 +153,8 @@ export function createSculptedPetalGeometry(
   secondaryHex: string,
   accentHex: string,
 ): THREE.BufferGeometry {
-  const uSeg = 24;
-  const vSeg = 24;
+  const uSeg = 12;
+  const vSeg = 12;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -310,8 +311,8 @@ export function createSculptedPetalGeometry(
  * Generates a realistic curved, serrated botanical leaf BufferGeometry with midrib crease.
  */
 export function createBotanicalLeafGeometry(): THREE.BufferGeometry {
-  const uSeg = 12;
-  const vSeg = 20;
+  const uSeg = 6;
+  const vSeg = 10;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -374,7 +375,7 @@ export function createCrystalVaseGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.44, 0.24),
     new THREE.Vector2(0.0, 0.16),
   ];
-  const geo = new THREE.LatheGeometry(pts, 48);
+  const geo = new THREE.LatheGeometry(pts, 28);
   // Subtle vertical crystal fluting facets
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i += 1) {
@@ -403,8 +404,8 @@ function createWrapFanSheetGeometry(
   bottomRadius: number,
   pleatCount: number,
 ): { sheetGeo: THREE.BufferGeometry; rimCurve: THREE.CatmullRomCurve3 } {
-  const uSeg = 24;
-  const vSeg = 14;
+  const uSeg = 12;
+  const vSeg = 8;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -516,7 +517,7 @@ export function buildCoutureWrapGroup(
       new THREE.Vector2(0.46, 1.38),
       new THREE.Vector2(0.74, 1.62),
     ];
-    const lowerGeo = new THREE.LatheGeometry(lowerPts, 48);
+    const lowerGeo = new THREE.LatheGeometry(lowerPts, 28);
 
     // 6 overlapping couture fan sheets rising higher behind the bouquet dome
     const sheetConfigs = [
@@ -536,7 +537,7 @@ export function buildCoutureWrapGroup(
         0.225,
         cfg.pleat,
       );
-      const trimGeo = new THREE.TubeGeometry(rimCurve, 48, 0.011, 10, false);
+      const trimGeo = new THREE.TubeGeometry(rimCurve, 24, 0.011, 6, false);
       return { rotY: cfg.rotY, sheetGeo, trimGeo };
     });
 
@@ -547,7 +548,7 @@ export function buildCoutureWrapGroup(
       new THREE.Vector2(0.66, 1.62),
       new THREE.Vector2(0.94, 1.78),
     ];
-    const tissueGeo = new THREE.LatheGeometry(tissuePts, 48);
+    const tissueGeo = new THREE.LatheGeometry(tissuePts, 28);
     const tPos = tissueGeo.attributes.position;
     for (let i = 0; i < tPos.count; i += 1) {
       const x = tPos.getX(i);
@@ -610,11 +611,11 @@ export function createSculptedHeartGeometry(): THREE.ExtrudeGeometry {
   shape.bezierCurveTo(0.05, 0.55, 0, 0.25, 0, 0.25);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    curveSegments: 48,
+    curveSegments: 20,
     depth: 0.24,
     bevelEnabled: true,
-    bevelSegments: 10,
-    steps: 2,
+    bevelSegments: 4,
+    steps: 1,
     bevelSize: 0.11,
     bevelThickness: 0.14,
   });
@@ -652,9 +653,9 @@ export function buildSilkRibbonBow(
   disposables.push(ribbonMat);
 
   if (!sharedBowGeos) {
-    const bandGeo = new THREE.CylinderGeometry(0.232, 0.238, 0.14, 48, 1, true);
+    const bandGeo = new THREE.CylinderGeometry(0.232, 0.238, 0.14, 24, 1, true);
 
-    const knotGeo = new THREE.BoxGeometry(0.11, 0.13, 0.085, 4, 4, 2);
+    const knotGeo = new THREE.BoxGeometry(0.11, 0.13, 0.085, 2, 2, 1);
     const kPos = knotGeo.attributes.position;
     for (let i = 0; i < kPos.count; i += 1) {
       const x = kPos.getX(i);
@@ -675,7 +676,7 @@ export function buildSilkRibbonBow(
         new THREE.Vector3(side * 0.14, -0.04, 0.23),
         new THREE.Vector3(side * 0.03, -0.01, 0.24),
       ]);
-      const upperLoopGeo = createRibbonStripGeometry(upperLoopCurve, 0.125, 48, () => Math.PI * 0.5);
+      const upperLoopGeo = createRibbonStripGeometry(upperLoopCurve, 0.125, 24, () => Math.PI * 0.5);
 
       const lowerLoopCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.03, -0.01, 0.25),
@@ -684,7 +685,7 @@ export function buildSilkRibbonBow(
         new THREE.Vector3(side * 0.2, -0.17, 0.24),
         new THREE.Vector3(side * 0.03, -0.04, 0.24),
       ]);
-      const lowerLoopGeo = createRibbonStripGeometry(lowerLoopCurve, 0.095, 48, () => Math.PI * 0.46);
+      const lowerLoopGeo = createRibbonStripGeometry(lowerLoopCurve, 0.095, 20, () => Math.PI * 0.46);
 
       const tailCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.035, -0.04, 0.255),
@@ -695,7 +696,7 @@ export function buildSilkRibbonBow(
       const tailGeo = createRibbonStripGeometry(
         tailCurve,
         0.115,
-        48,
+        24,
         (t) => side * 0.18 * Math.sin(t * Math.PI * 1.4),
         true,
       );
@@ -778,28 +779,30 @@ export function buildSculptedFlowerHead(params: {
             : 12;
 
   if (!sharedHeadGeos) {
-    const sepalGeo = new THREE.ConeGeometry(0.085, 0.28, 6);
+    const sepalGeo = new THREE.ConeGeometry(0.085, 0.28, 5);
     sepalGeo.translate(0, 0.14, 0);
     sharedHeadGeos = {
       sepalGeo,
-      cupGeo: new THREE.SphereGeometry(0.11, 12, 10),
-      antherGeo: new THREE.SphereGeometry(0.022, 8, 8),
-      heartCoreGeo: new THREE.SphereGeometry(0.048, 10, 10),
-      dewGeo: new THREE.SphereGeometry(0.024, 24, 24),
+      cupGeo: new THREE.SphereGeometry(0.11, 8, 6),
+      antherGeo: new THREE.SphereGeometry(0.022, 6, 5),
+      heartCoreGeo: new THREE.SphereGeometry(0.048, 8, 6),
+      dewGeo: new THREE.SphereGeometry(0.024, 8, 6),
       stamenDomes: new Map(),
     };
   }
 
-  // Compact tucked sepal calyx collar underneath the bloom
+  // Instanced tucked sepal calyx collar underneath the bloom (1 draw call instead of 5)
+  const sepalInst = new THREE.InstancedMesh(sharedHeadGeos.sepalGeo, sepalMat, 5);
+  const sepalDummy = new THREE.Object3D();
   for (let s = 0; s < 5; s += 1) {
-    const sp = new THREE.Mesh(sharedHeadGeos.sepalGeo, sepalMat);
-    const a = (s / 5) * Math.PI * 2;
-    sp.rotation.y = a;
-    sp.rotation.x = 1.24;
-    sp.position.y = -0.05;
-    sp.scale.set(0.85, 1.0, 0.35);
-    group.add(sp);
+    sepalDummy.position.set(0, -0.05, 0);
+    sepalDummy.rotation.set(1.24, (s / 5) * Math.PI * 2, 0);
+    sepalDummy.scale.set(0.85, 1.0, 0.35);
+    sepalDummy.updateMatrix();
+    sepalInst.setMatrixAt(s, sepalDummy.matrix);
   }
+  sepalInst.instanceMatrix.needsUpdate = true;
+  group.add(sepalInst);
 
   // Receptacle bud base cup
   const cup = new THREE.Mesh(sharedHeadGeos.cupGeo, sepalMat);
@@ -813,7 +816,7 @@ export function buildSculptedFlowerHead(params: {
     const domeKey = String(coreRadius);
     let stamenGeo = sharedHeadGeos.stamenDomes.get(domeKey);
     if (!stamenGeo) {
-      stamenGeo = new THREE.SphereGeometry(coreRadius, 14, 12);
+      stamenGeo = new THREE.SphereGeometry(coreRadius, 10, 8);
       sharedHeadGeos.stamenDomes.set(domeKey, stamenGeo);
     }
     const stamenDome = new THREE.Mesh(stamenGeo, stamenMat);
@@ -823,13 +826,18 @@ export function buildSculptedFlowerHead(params: {
 
     if (flowerType !== 'tulip') {
       const filamentCount = flowerType === 'sunflower' ? 16 : 9;
+      const antherInst = new THREE.InstancedMesh(sharedHeadGeos.antherGeo, stamenMat, filamentCount);
       for (let f = 0; f < filamentCount; f += 1) {
         const a = f * goldenAngle;
         const rr = coreRadius * 0.66;
-        const tip = new THREE.Mesh(sharedHeadGeos.antherGeo, stamenMat);
-        tip.position.set(Math.cos(a) * rr, 0.16 + (f % 3) * 0.03, Math.sin(a) * rr);
-        group.add(tip);
+        sepalDummy.position.set(Math.cos(a) * rr, 0.16 + (f % 3) * 0.03, Math.sin(a) * rr);
+        sepalDummy.rotation.set(0, 0, 0);
+        sepalDummy.scale.set(1, 1, 1);
+        sepalDummy.updateMatrix();
+        antherInst.setMatrixAt(f, sepalDummy.matrix);
       }
+      antherInst.instanceMatrix.needsUpdate = true;
+      group.add(antherInst);
     }
   } else {
     // Tiny subtle gold heart whisper nestled deep inside the velvet spiral
@@ -926,7 +934,7 @@ export function buildButterflyGroup(
       roughness: 0.5,
       metalness: 0.3,
     });
-    const bodyGeo = new THREE.CapsuleGeometry(0.018, 0.14, 6, 10);
+    const bodyGeo = new THREE.CapsuleGeometry(0.018, 0.14, 4, 6);
 
     const wingShape = new THREE.Shape();
     wingShape.moveTo(0, 0);
@@ -935,7 +943,7 @@ export function buildButterflyGroup(
     wingShape.bezierCurveTo(0.18, -0.14, 0.14, -0.24, 0.02, -0.18);
     wingShape.bezierCurveTo(-0.02, -0.14, 0, -0.06, 0, 0);
 
-    const wingGeo = new THREE.ShapeGeometry(wingShape, 48);
+    const wingGeo = new THREE.ShapeGeometry(wingShape, 14);
     wingGeo.rotateX(-Math.PI / 2);
 
     sharedButterflyAssets = { bodyGeo, bodyMat, wingGeo };
@@ -980,5 +988,6 @@ export function buildButterflyGroup(
     heightBase: 2.38 + index * 0.42,
     phase: index * 2.4,
     flapSpeed: 10.5 + index * 1.8,
+    disposables: [wingMat],
   };
 }

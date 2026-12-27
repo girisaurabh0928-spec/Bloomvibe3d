@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { BloomTemplate, FlowerType } from '../types';
 import { adaptiveDpi } from './adaptiveDpi';
-import { createBotanicalTextures, type BotanicalTextureSet } from './textures';
+import { getSharedBotanicalTextures, type BotanicalTextureSet } from './textures';
 import {
   buildButterflyGroup,
   buildCoutureWrapGroup,
@@ -49,6 +49,8 @@ interface CardEntry {
   sceneData: CardSceneData | null;
   lastRenderedDpr: number;
   lastUsedAt: number;
+  width: number;
+  height: number;
 }
 
 const VIEWPORT_ROOT_MARGIN = '40px 0px 40px 0px';
@@ -98,10 +100,14 @@ class SharedBouquetRenderer {
   private curH = 360;
   private curDpr = 1;
   private isSoftwareGl = false;
+  private isLowTier = false;
+  private useComposer = true;
+  private tabHidden = false;
 
   private textures: BotanicalTextureSet | null = null;
   private envTex: THREE.Texture | null = null;
   private observer: IntersectionObserver | null = null;
+  private resizeObserver: ResizeObserver | null = null;
   private entries = new Map<string, CardEntry>();
   private elToId = new WeakMap<Element, string>();
 
@@ -128,11 +134,24 @@ class SharedBouquetRenderer {
   private prefersReduced = false;
 
   private ensureInit(): boolean {
-    if (this.renderer && this.composer) return true;
+    if (this.renderer) return true;
     if (typeof window === 'undefined' || typeof document === 'undefined') return false;
 
-    this.prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const rmq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.prefersReduced = Boolean(rmq?.matches);
+    rmq?.addEventListener?.('change', (e) => {
+      this.prefersReduced = e.matches;
+      if (this.prefersReduced) {
+        this.renderStaticSnapshot();
+        this.stopLoop();
+      } else {
+        this.wakeIfNeeded();
+      }
+    });
+    this.tabHidden = document.hidden;
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.isLowTier = adaptiveDpi.isLowTier();
+    this.useComposer = !this.isLowTier;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -162,31 +181,37 @@ class SharedBouquetRenderer {
     };
     renderer.domElement.addEventListener('webglcontextlost', this.contextLostHandler);
 
-    // High-Precision MSAA HalfFloat EffectComposer + RenderPass + UnrealBloomPass matching full-screen studio
-    const dummyScene = new THREE.Scene();
-    const dummyCam = new THREE.PerspectiveCamera(HERO_FOV, this.curW / this.curH, 0.1, 32);
-    const composerTarget = new THREE.WebGLRenderTarget(
-      Math.max(1, Math.round(this.curW * dpr)),
-      Math.max(1, Math.round(this.curH * dpr)),
-      {
-        type: THREE.HalfFloatType,
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
-        samples: this.isSoftwareGl ? 0 : 4,
-      },
-    );
-    const composer = new EffectComposer(renderer, composerTarget);
-    composer.setPixelRatio(dpr);
-    composer.setSize(this.curW, this.curH);
-    const renderPass = new RenderPass(dummyScene, dummyCam);
-    const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, this.curW / 2), Math.max(1, this.curH / 2)),
-      0.34, // HDR HalfFloat bloom tuned for glowing dewdrops & fireflies while keeping ivory petals richly sculpted
-      0.5,
-      0.88,
-    );
-    composer.addPass(renderPass);
-    composer.addPass(bloomPass);
+    let composerTarget: THREE.WebGLRenderTarget | null = null;
+    let composer: EffectComposer | null = null;
+    let renderPass: RenderPass | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
+
+    if (this.useComposer) {
+      const dummyScene = new THREE.Scene();
+      const dummyCam = new THREE.PerspectiveCamera(HERO_FOV, this.curW / this.curH, 0.1, 32);
+      composerTarget = new THREE.WebGLRenderTarget(
+        Math.max(1, Math.round(this.curW * dpr)),
+        Math.max(1, Math.round(this.curH * dpr)),
+        {
+          type: THREE.HalfFloatType,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          samples: 0,
+        },
+      );
+      composer = new EffectComposer(renderer, composerTarget);
+      composer.setPixelRatio(dpr);
+      composer.setSize(this.curW, this.curH);
+      renderPass = new RenderPass(dummyScene, dummyCam);
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, this.curW / 2), Math.max(1, this.curH / 2)),
+        0.34,
+        0.5,
+        0.88,
+      );
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+    }
 
     // Re-sharpen paused visible cards back to 8K DPR when fast scroll settles
     this.unsubAdaptiveDpi = adaptiveDpi.subscribe((scrolling) => {
@@ -209,17 +234,17 @@ class SharedBouquetRenderer {
     this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.textures = createBotanicalTextures(renderer.capabilities.getMaxAnisotropy());
+    this.textures = getSharedBotanicalTextures(renderer.capabilities.getMaxAnisotropy());
 
-    // Pre-build high-segment shared base geometries once
+    // Pre-build shared base geometries once
     this.leafGeo = createBotanicalLeafGeometry();
     this.crystalGeo = createCrystalVaseGeometry();
     this.heartGeo = createSculptedHeartGeometry();
     this.floorGeo = new THREE.PlaneGeometry(6.8, 6.8);
     this.shadowGeo = new THREE.PlaneGeometry(2.5, 2.5);
-    this.vaseRimGeo = new THREE.TorusGeometry(0.54, 0.02, 16, 48);
-    this.vaseFootGeo = new THREE.TorusGeometry(0.47, 0.016, 14, 48);
-    this.waterDiscGeo = new THREE.CircleGeometry(0.32, 48);
+    this.vaseRimGeo = new THREE.TorusGeometry(0.54, 0.02, 10, 24);
+    this.vaseFootGeo = new THREE.TorusGeometry(0.47, 0.016, 10, 24);
+    this.waterDiscGeo = new THREE.CircleGeometry(0.32, 24);
     this.sharedDewMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       roughness: 0.02,
@@ -249,6 +274,20 @@ class SharedBouquetRenderer {
     });
     this.composerTarget = composerTarget;
 
+    // Cache card slot dimensions with ResizeObserver so rAF never calls getBoundingClientRect()
+    this.resizeObserver = new ResizeObserver((roEntries) => {
+      for (const re of roEntries) {
+        const id = this.elToId.get(re.target);
+        if (!id) continue;
+        const entry = this.entries.get(id);
+        if (!entry) continue;
+        const w = Math.max(120, Math.round(re.contentRect.width));
+        const h = Math.max(120, Math.round(re.contentRect.height));
+        entry.width = w;
+        entry.height = h;
+      }
+    });
+
     // IntersectionObserver pauses off-screen cards and activates only visible viewport cards
     this.observer = new IntersectionObserver(
       (obsEntries) => {
@@ -261,6 +300,11 @@ class SharedBouquetRenderer {
           const entry = this.entries.get(id);
           if (!entry) continue;
 
+          if (oe.boundingClientRect.width >= 4 && oe.boundingClientRect.height >= 4) {
+            entry.width = Math.round(oe.boundingClientRect.width);
+            entry.height = Math.round(oe.boundingClientRect.height);
+          }
+
           if (oe.isIntersecting) {
             entry.active = true;
             entry.lastUsedAt = now;
@@ -268,6 +312,11 @@ class SharedBouquetRenderer {
               entry.sceneData = this.buildCardScene(entry.template);
             } else {
               entry.sceneData.lastTick = now;
+            }
+            if (this.prefersReduced) {
+              this.applyPose(entry, entry.sceneData, now, 5.2);
+              this.renderCardToCanvas(entry, entry.sceneData, adaptiveDpi.getTargetDpr(this.isSoftwareGl));
+              entry.el.setAttribute('data-3d-state', 'paused');
             }
           } else {
             entry.active = false;
@@ -284,17 +333,18 @@ class SharedBouquetRenderer {
 
         this.trimSceneCache();
 
-        if (anyActive) {
+        if (anyActive && !this.tabHidden && !this.prefersReduced) {
           this.startLoop();
         }
       },
       {
         rootMargin: VIEWPORT_ROOT_MARGIN,
-        threshold: [0, 0.25, 0.6],
+        threshold: [0, 0.15, 0.5],
       },
     );
 
-    window.addEventListener('scroll', () => this.wakeIfNeeded(), { passive: true });
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    window.addEventListener('scroll', this.onPassiveScroll, { passive: true });
 
     this.renderer = renderer;
     this.composer = composer;
@@ -302,6 +352,23 @@ class SharedBouquetRenderer {
     this.bloomPass = bloomPass;
     return true;
   }
+
+  private onPassiveScroll = () => {
+    this.wakeIfNeeded();
+  };
+
+  private onVisibilityChange = () => {
+    this.tabHidden = document.hidden;
+    if (this.tabHidden) {
+      this.stopLoop();
+    } else {
+      const now = performance.now();
+      for (const entry of this.entries.values()) {
+        if (entry.sceneData) entry.sceneData.lastTick = now;
+      }
+      this.wakeIfNeeded();
+    }
+  };
 
   private getPetalGeometry(flowerType: FlowerType): THREE.BufferGeometry {
     const resolved: FlowerType = flowerType === 'heart' ? 'rose' : flowerType;
@@ -335,28 +402,16 @@ class SharedBouquetRenderer {
     camera.position.set(0, 0.9, 4.3);
     camera.lookAt(0, 0.0, 0);
 
-    // Multi-stop golden & rose-crimson studio rim lighting rig matching full-screen cinema studio
-    scene.add(new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.32));
+    // 3-light studio rig (cuts per-card shading cost by ~50% while preserving warm/rose contrast)
+    scene.add(new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.48));
 
-    const keyLight = new THREE.DirectionalLight(0xfff2e0, 1.98);
+    const keyLight = new THREE.DirectionalLight(0xfff2e0, 2.1);
     keyLight.position.set(4.2, 6.4, 4.8);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xff9bc2, 2.02);
+    const rimLight = new THREE.DirectionalLight(0xff9bc2, 2.15);
     rimLight.position.set(-4.5, 4.0, -3.8);
     scene.add(rimLight);
-
-    const goldRimLight = new THREE.DirectionalLight(0xffdca8, 0.68);
-    goldRimLight.position.set(3.8, 3.6, -4.0);
-    scene.add(goldRimLight);
-
-    const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.72, 6.2, 1.85);
-    fillLight.position.set(0.25, 2.55, 1.9);
-    scene.add(fillLight);
-
-    const crownGlow = new THREE.PointLight(new THREE.Color(template.palette.accent), 0.52, 5.2, 1.85);
-    crownGlow.position.set(-0.4, 2.9, 1.2);
-    scene.add(crownGlow);
 
     // Vertically centered stage group: equal top headroom and bottom ribbon bow margin around target (0,0,0)
     const stageGroup = new THREE.Group();
@@ -536,7 +591,7 @@ class SharedBouquetRenderer {
       ]);
       let tubeGeo = this.stemTubeCache[idx];
       if (!tubeGeo) {
-        tubeGeo = new THREE.TubeGeometry(curve, 48, idx === 0 ? 0.036 : 0.028, 16, false);
+        tubeGeo = new THREE.TubeGeometry(curve, 20, idx === 0 ? 0.036 : 0.028, 8, false);
         this.stemTubeCache[idx] = tubeGeo;
       }
       const stemMesh = new THREE.Mesh(tubeGeo, stemMat);
@@ -593,6 +648,7 @@ class SharedBouquetRenderer {
     butterfly.heightBase = 2.26;
     butterfly.orbitRadius = 1.46;
     stageGroup.add(butterfly.group);
+    disposables.push(...butterfly.disposables);
 
     // Soft luminous radial aura halo behind every bouquet crown matching Hero Studio
     const auraMat = new THREE.SpriteMaterial({
@@ -720,6 +776,7 @@ class SharedBouquetRenderer {
         }
         for (const entry of this.entries.values()) {
           this.observer?.observe(entry.el);
+          this.resizeObserver?.observe(entry.el);
         }
       });
     }, 50);
@@ -730,6 +787,7 @@ class SharedBouquetRenderer {
     const prev = this.entries.get(id);
     if (prev && prev.el !== el) {
       this.observer?.unobserve(prev.el);
+      this.resizeObserver?.unobserve(prev.el);
       this.elToId.delete(prev.el);
     }
 
@@ -749,18 +807,16 @@ class SharedBouquetRenderer {
       sceneData: prev?.sceneData ?? null,
       lastRenderedDpr: 0,
       lastUsedAt: performance.now(),
+      width: el.clientWidth || 300,
+      height: el.clientHeight || 360,
     };
     this.entries.set(id, entry);
     this.elToId.set(el, id);
     el.setAttribute('data-3d-state', 'paused');
 
-    if (this.renderer && this.composer) {
+    if (this.renderer) {
       this.observer?.observe(el);
-      const rect = el.getBoundingClientRect();
-      if (rect.bottom > -40 && rect.top < window.innerHeight + 40) {
-        entry.active = true;
-        this.startLoop();
-      }
+      this.resizeObserver?.observe(el);
     } else {
       this.scheduleDeferredBoot();
     }
@@ -769,6 +825,7 @@ class SharedBouquetRenderer {
       const cur = this.entries.get(id);
       if (cur && cur.el === el) {
         this.observer?.unobserve(el);
+        this.resizeObserver?.unobserve(el);
         this.elToId.delete(el);
         if (cur.sceneData) {
           this.disposeCardScene(cur.sceneData);
@@ -798,6 +855,10 @@ class SharedBouquetRenderer {
     entry.yawOffset += dx * 0.014;
     entry.pitchOffset = Math.max(-0.45, Math.min(0.45, entry.pitchOffset + dy * 0.008));
     adaptiveDpi.markMotion();
+    if (this.prefersReduced && entry.sceneData && this.renderer) {
+      this.applyPose(entry, entry.sceneData, performance.now(), 5.2);
+      this.renderCardToCanvas(entry, entry.sceneData, adaptiveDpi.getTargetDpr(this.isSoftwareGl));
+    }
   }
 
   public endDrag(id: string) {
@@ -821,7 +882,8 @@ class SharedBouquetRenderer {
     for (let i = 0; i < data.stems.length; i += 1) {
       const s = data.stems[i];
       const lp = easeOutCubic((elapsed - s.delay) / 1.8);
-      s.mesh.scale.set(1, Math.max(0.01, lp), 1);
+      s.mesh.visible = lp > 0.12;
+      s.mesh.scale.setScalar(Math.max(0.01, lp));
       s.head.visible = lp > 0.3;
       const hs = easeOutBack((elapsed - 0.7 - s.delay) / 1.6);
       s.head.scale.setScalar(Math.max(0.01, hs) * s.baseScale);
@@ -894,14 +956,14 @@ class SharedBouquetRenderer {
     data.pollenPoints.rotation.y = (entry.yawOffset + autoSpin) * 0.25;
   }
 
-  private renderCardToCanvas(entry: CardEntry, data: CardSceneData, rect: DOMRect, dpr: number) {
+  private renderCardToCanvas(entry: CardEntry, data: CardSceneData, dpr: number) {
     const renderer = this.renderer!;
-    const composer = this.composer!;
-    const renderPass = this.renderPass!;
-    const bloomPass = this.bloomPass!;
+    const composer = this.composer;
+    const renderPass = this.renderPass;
+    const bloomPass = this.bloomPass;
 
-    const targetW = Math.max(120, Math.round(rect.width));
-    const targetH = Math.max(120, Math.round(rect.height));
+    const targetW = Math.max(120, Math.round(entry.width || 300));
+    const targetH = Math.max(120, Math.round(entry.height || 360));
 
     if (this.curW !== targetW || this.curH !== targetH || this.curDpr !== dpr) {
       this.curW = targetW;
@@ -909,17 +971,23 @@ class SharedBouquetRenderer {
       this.curDpr = dpr;
       renderer.setPixelRatio(dpr);
       renderer.setSize(targetW, targetH, false);
-      composer.setPixelRatio(dpr);
-      composer.setSize(targetW, targetH);
-      bloomPass.resolution.set(Math.max(1, targetW / 2), Math.max(1, targetH / 2));
+      if (composer && bloomPass) {
+        composer.setPixelRatio(dpr);
+        composer.setSize(targetW, targetH);
+        bloomPass.resolution.set(Math.max(1, targetW / 2), Math.max(1, targetH / 2));
+      }
     }
 
     data.camera.aspect = targetW / targetH;
     data.camera.updateProjectionMatrix();
-    renderPass.scene = data.scene;
-    renderPass.camera = data.camera;
 
-    composer.render();
+    if (composer && renderPass) {
+      renderPass.scene = data.scene;
+      renderPass.camera = data.camera;
+      composer.render();
+    } else {
+      renderer.render(data.scene, data.camera);
+    }
 
     const destW = Math.round(targetW * dpr);
     const destH = Math.round(targetH * dpr);
@@ -935,8 +1003,21 @@ class SharedBouquetRenderer {
     entry.lastRenderedDpr = dpr;
   }
 
+  private renderStaticSnapshot() {
+    if (!this.renderer || this.tabHidden) return;
+    const now = performance.now();
+    const dpr = adaptiveDpi.getTargetDpr(this.isSoftwareGl);
+    for (const entry of this.entries.values()) {
+      if (!entry.active) continue;
+      if (!entry.sceneData) entry.sceneData = this.buildCardScene(entry.template);
+      this.applyPose(entry, entry.sceneData, now, 5.2);
+      this.renderCardToCanvas(entry, entry.sceneData, dpr);
+      entry.el.setAttribute('data-3d-state', 'paused');
+    }
+  }
+
   private renderFrame = (now: number) => {
-    if (!this.running || !this.renderer || !this.composer) return;
+    if (!this.running || !this.renderer || this.tabHidden) return;
 
     // Pause card rendering whenever any modal is open so preview/share gets 100% GPU
     if (document.body.dataset.modalOpen === 'true') {
@@ -944,42 +1025,27 @@ class SharedBouquetRenderer {
       return;
     }
 
-    const vh = window.innerHeight;
-    const vw = window.innerWidth;
     const dpr = adaptiveDpi.getTargetDpr(this.isSoftwareGl);
-
     let anyVisible = false;
 
     for (const entry of this.entries.values()) {
-      const rect = entry.el.getBoundingClientRect();
-      const isInViewport =
-        rect.width >= 4 &&
-        rect.height >= 4 &&
-        rect.bottom > 0 &&
-        rect.top < vh &&
-        rect.right > 0 &&
-        rect.left < vw;
-
-      if (!isInViewport) {
-        entry.active = false;
-        entry.el.setAttribute('data-3d-state', 'paused');
+      if (!entry.active) {
         continue;
       }
 
       anyVisible = true;
-      entry.active = true;
       entry.lastUsedAt = now;
 
       if (!entry.sceneData) {
         entry.sceneData = this.buildCardScene(entry.template);
       }
 
-      entry.el.setAttribute('data-3d-state', 'active');
+      entry.el.setAttribute('data-3d-state', this.prefersReduced ? 'paused' : 'active');
       this.applyPose(entry, entry.sceneData, now);
-      this.renderCardToCanvas(entry, entry.sceneData, rect, dpr);
+      this.renderCardToCanvas(entry, entry.sceneData, dpr);
     }
 
-    if (!anyVisible) {
+    if (!anyVisible || this.prefersReduced) {
       this.running = false;
       return;
     }
@@ -988,7 +1054,7 @@ class SharedBouquetRenderer {
   };
 
   private scheduleNext() {
-    if (!this.running) return;
+    if (!this.running || this.tabHidden || this.prefersReduced) return;
     if (this.isSoftwareGl) {
       this.frameId = window.setTimeout(() => this.renderFrame(performance.now()), 110);
     } else {
@@ -997,7 +1063,7 @@ class SharedBouquetRenderer {
   }
 
   private startLoop() {
-    if (this.running) return;
+    if (this.running || this.tabHidden || this.prefersReduced) return;
     this.running = true;
     this.scheduleNext();
   }
@@ -1009,6 +1075,7 @@ class SharedBouquetRenderer {
   }
 
   public wakeIfNeeded() {
+    if (this.tabHidden || this.prefersReduced) return;
     for (const entry of this.entries.values()) {
       if (entry.active) {
         this.startLoop();

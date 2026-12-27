@@ -53,7 +53,7 @@ export function ParticleBurstOverlay() {
     const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = window.innerWidth;
       const h = window.innerHeight;
       canvas.width = Math.floor(w * dpr);
@@ -63,7 +63,21 @@ export function ParticleBurstOverlay() {
     resize();
     window.addEventListener('resize', resize, { passive: true });
 
+    const onVisibility = () => {
+      if (document.hidden && rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+        particlesRef.current.length = 0;
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     const step = () => {
+      if (document.hidden) {
+        rafRef.current = null;
+        return;
+      }
       const w = window.innerWidth;
       const h = window.innerHeight;
       ctx.clearRect(0, 0, w, h);
@@ -73,7 +87,11 @@ export function ParticleBurstOverlay() {
         const p = list[i];
         p.life += 1;
         if (p.life >= p.maxLife) {
-          list.splice(i, 1);
+          const last = list.length - 1;
+          if (i !== last) {
+            list[i] = list[last];
+          }
+          list.pop();
           continue;
         }
         p.x += p.vx;
@@ -144,6 +162,7 @@ export function ParticleBurstOverlay() {
     return () => {
       globalEmitBurst = null;
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVisibility);
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
       }

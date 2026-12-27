@@ -26,7 +26,7 @@ function createPetalBumpTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, 256, 256);
 
   // Plush velvet micro-grain
-  for (let i = 0; i < 2200; i += 1) {
+  for (let i = 0; i < 800; i += 1) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     const v = 114 + Math.floor(Math.random() * 30);
@@ -142,7 +142,7 @@ function createWrapPaperBumpTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, 256, 256);
 
   // Subtle luxury cotton-paper linen weave
-  for (let i = 0; i < 2400; i += 1) {
+  for (let i = 0; i < 800; i += 1) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     const v = 116 + Math.floor(Math.random() * 26);
@@ -182,15 +182,15 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 function createStudioFloorTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(512);
+  const [canvas, ctx] = makeCanvas(256);
   // Seamless soft dark spotlight pool fading completely to alpha 0 before edge
-  const grad = ctx.createRadialGradient(256, 256, 12, 256, 256, 248);
+  const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 124);
   grad.addColorStop(0, 'rgba(85,48,68,0.42)');
   grad.addColorStop(0.32, 'rgba(42,22,36,0.26)');
   grad.addColorStop(0.65, 'rgba(18,9,18,0.08)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -251,3 +251,32 @@ export function createBotanicalTextures(maxAnisotropy = 4): BotanicalTextureSet 
     },
   };
 }
+
+let sharedTextureSet: BotanicalTextureSet | null = null;
+let sharedMaxAnisotropy = 0;
+
+/**
+ * Returns a single shared procedural BotanicalTextureSet across hero and grid
+ * renderers so canvas grain textures are only generated once per session.
+ */
+export function getSharedBotanicalTextures(maxAnisotropy = 4): BotanicalTextureSet {
+  const clamped = Math.min(8, Math.max(1, maxAnisotropy));
+  if (!sharedTextureSet) {
+    sharedTextureSet = createBotanicalTextures(clamped);
+    sharedMaxAnisotropy = clamped;
+    return sharedTextureSet;
+  }
+  if (clamped > sharedMaxAnisotropy) {
+    sharedMaxAnisotropy = clamped;
+    sharedTextureSet.petalBump.anisotropy = clamped;
+    sharedTextureSet.petalRoughness.anisotropy = clamped;
+    sharedTextureSet.leafBump.anisotropy = clamped;
+    sharedTextureSet.ribbonBump.anisotropy = clamped;
+    sharedTextureSet.wrapPaperBump.anisotropy = clamped;
+    sharedTextureSet.contactShadow.anisotropy = clamped;
+    sharedTextureSet.studioFloor.anisotropy = clamped;
+    sharedTextureSet.bokehSprite.anisotropy = clamped;
+  }
+  return sharedTextureSet;
+}
+

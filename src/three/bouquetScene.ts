@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { BloomTemplate } from '../types';
 import { adaptiveDpi } from './adaptiveDpi';
-import { createBotanicalTextures } from './textures';
+import { getSharedBotanicalTextures } from './textures';
 import {
   buildButterflyGroup,
   buildCoutureWrapGroup,
@@ -71,7 +71,10 @@ function easeOutBack(t: number): number {
 export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneController {
   const { container, template, compact = false } = options;
   const isSoftwareGl = detectSoftwareWebGL();
-  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const isLowTier = adaptiveDpi.isLowTier();
+  const useComposer = !isLowTier;
+  const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let prefersReduced = Boolean(reducedMotionQuery?.matches);
 
   const width = Math.max(240, container.clientWidth || 480);
   const height = Math.max(200, container.clientHeight || (compact ? 280 : 440));
@@ -89,7 +92,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
-  renderer.shadowMap.enabled = !isSoftwareGl;
+  renderer.shadowMap.enabled = !isSoftwareGl && !isLowTier;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   renderer.domElement.style.display = 'block';
@@ -152,6 +155,9 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     if (userDragging) {
       adaptiveDpi.markMotion();
     }
+    if (prefersReduced && !paused && !disposed) {
+      renderOnce(performance.now());
+    }
   };
   const onControlsEnd = () => {
     userDragging = false;
@@ -161,15 +167,15 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   controls.addEventListener('change', onControlsChange);
   controls.addEventListener('end', onControlsEnd);
 
-  // Rich velvet 3-point studio lighting rig with luminous rim & warm crown glow
-  const hemiLight = new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.28);
+  // Velvet studio lighting rig (4 lights on desktop, 3 lights on low-tier/mobile)
+  const hemiLight = new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.34);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xfff2e0, 1.88);
+  const keyLight = new THREE.DirectionalLight(0xfff2e0, 1.95);
   keyLight.position.set(4.2, 6.4, 4.8);
-  if (!isSoftwareGl) {
+  if (!isSoftwareGl && !isLowTier) {
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(512, 512);
     keyLight.shadow.camera.left = -3.4;
     keyLight.shadow.camera.right = 3.4;
     keyLight.shadow.camera.top = 4.2;
@@ -179,28 +185,20 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   }
   scene.add(keyLight);
 
-  // Multi-stop rose-crimson & warm champagne-gold rim lights for sharp petal edges and ribbon gleam
-  const rimLight = new THREE.DirectionalLight(0xff9bc2, 1.92);
+  const rimLight = new THREE.DirectionalLight(0xff9bc2, 2.0);
   rimLight.position.set(-4.5, 4.0, -3.8);
   scene.add(rimLight);
 
-  const goldRimLight = new THREE.DirectionalLight(0xffdca8, 0.7);
-  goldRimLight.position.set(3.8, 3.6, -4.0);
-  scene.add(goldRimLight);
+  if (!isLowTier) {
+    const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.72, 6.4, 1.85);
+    fillLight.position.set(0.25, 2.55, 1.9);
+    scene.add(fillLight);
+  }
 
-  // Subtle colored accent light warming petals from within while preserving deep velvet shadows
-  const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.62, 6.2, 1.85);
-  fillLight.position.set(0.25, 2.55, 1.9);
-  scene.add(fillLight);
-
-  // Secondary warm golden crown kiss light for sparkling highlights on dewdrops & ribbon
-  const crownGlow = new THREE.PointLight(new THREE.Color(template.palette.accent), 0.48, 5.2, 1.85);
-  crownGlow.position.set(-0.4, 2.9, 1.2);
-  scene.add(crownGlow);
-
-  // Procedural PBR textures
+  // Shared procedural PBR textures (created once per session)
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const textures = createBotanicalTextures(maxAniso);
+  const textures = getSharedBotanicalTextures(maxAniso);
+  const localDisposables: Array<{ dispose: () => void }> = [];
 
   // Normalized stage group so the full glowing bouquet (ribbon bow/vase foot → top petals → heart → butterflies) fills the stage centered around target (0, 0.1, 0)
   const stageGroup = new THREE.Group();
@@ -351,12 +349,14 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     metalness: 0.95,
     clearcoat: 0.6,
   });
-  const vaseRim = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.02, 16, 48), goldMat);
+  const rimGeo = new THREE.TorusGeometry(0.54, 0.02, 12, 28);
+  const vaseRim = new THREE.Mesh(rimGeo, goldMat);
   vaseRim.rotation.x = Math.PI / 2;
   vaseRim.position.y = 1.65;
   crystalGroup.add(vaseRim);
 
-  const vaseFoot = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.016, 14, 48), goldMat);
+  const footGeo = new THREE.TorusGeometry(0.47, 0.016, 10, 28);
+  const vaseFoot = new THREE.Mesh(footGeo, goldMat);
   vaseFoot.rotation.x = Math.PI / 2;
   vaseFoot.position.y = 0.02;
   crystalGroup.add(vaseFoot);
@@ -369,10 +369,12 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     opacity: 0.28,
     depthWrite: false,
   });
-  const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.32, 48), waterMat);
+  const waterGeo = new THREE.CircleGeometry(0.32, 24);
+  const waterDisc = new THREE.Mesh(waterGeo, waterMat);
   waterDisc.rotation.x = -Math.PI / 2;
   waterDisc.position.y = 0.9;
   crystalGroup.add(waterDisc);
+  localDisposables.push(rimGeo, footGeo, waterGeo);
 
   const coutureWrap = buildCoutureWrapGroup(template.palette, textures);
   const silkGroup = coutureWrap.group;
@@ -440,8 +442,9 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     heartMesh = new THREE.Mesh(heartGeo, heartMat);
     heartMesh.position.set(0, 2.48, 0.2);
     heartMesh.scale.setScalar(0.84);
-    heartMesh.castShadow = !isSoftwareGl;
+    heartMesh.castShadow = !isSoftwareGl && !isLowTier;
     bouquetRoot.add(heartMesh);
+    localDisposables.push(heartGeo, heartMat);
   }
 
   stemSpecs.forEach((spec, idx) => {
@@ -451,9 +454,10 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       new THREE.Vector3(spec.x * 0.68, spec.y * 0.74, spec.z * 0.68),
       new THREE.Vector3(spec.x, spec.y - 0.06, spec.z),
     ]);
-    const tubeGeo = new THREE.TubeGeometry(curve, 48, idx === 0 ? 0.036 : 0.028, 16, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, 24, idx === 0 ? 0.036 : 0.028, 8, false);
+    localDisposables.push(tubeGeo);
     const stemMesh = new THREE.Mesh(tubeGeo, stemMat);
-    stemMesh.castShadow = !isSoftwareGl;
+    stemMesh.castShadow = !isSoftwareGl && !isLowTier;
     bouquetRoot.add(stemMesh);
 
     // Sculpted dark emerald serrated leaves tucked right under the outer flower dome
@@ -510,7 +514,10 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   // Keep orbiting butterflies inside comfortable vertical headroom of hero camera frustum
   butterflies[0].heightBase = 2.24;
   butterflies[1].heightBase = 2.52;
-  butterflies.forEach((b) => butterflyGroup.add(b.group));
+  butterflies.forEach((b) => {
+    butterflyGroup.add(b.group);
+    localDisposables.push(...b.disposables);
+  });
   butterflyGroup.visible = options.showButterflies ?? true;
   stageGroup.add(butterflyGroup);
 
@@ -571,28 +578,33 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const pollenPoints = new THREE.Points(particleGeo, particleMat);
   stageGroup.add(pollenPoints);
 
-  // --- Post-Processing: High-Precision MSAA HalfFloat EffectComposer + UnrealBloomPass ---
-  const composerTarget = new THREE.WebGLRenderTarget(
-    Math.max(1, Math.round(width * curDpr)),
-    Math.max(1, Math.round(height * curDpr)),
-    {
-      type: THREE.HalfFloatType,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      samples: isSoftwareGl ? 0 : 4,
-    },
-  );
-  const composer = new EffectComposer(renderer, composerTarget);
-  composer.setPixelRatio(curDpr);
-  composer.setSize(width, height);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(Math.max(1, width / 2), Math.max(1, height / 2)),
-    0.38, // lush HDR HalfFloat bloom on stamens, dewdrops, ribbon & fireflies without washing out pale petals
-    0.52,
-    0.86,
-  );
-  composer.addPass(bloomPass);
+  // --- Post-Processing: HalfFloat EffectComposer + UnrealBloomPass on desktop; direct fast render on low-tier/mobile ---
+  let composerTarget: THREE.WebGLRenderTarget | null = null;
+  let composer: EffectComposer | null = null;
+  let bloomPass: UnrealBloomPass | null = null;
+  if (useComposer) {
+    composerTarget = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.round(width * curDpr)),
+      Math.max(1, Math.round(height * curDpr)),
+      {
+        type: THREE.HalfFloatType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        samples: 0,
+      },
+    );
+    composer = new EffectComposer(renderer, composerTarget);
+    composer.setPixelRatio(curDpr);
+    composer.setSize(width, height);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, width / 2), Math.max(1, height / 2)),
+      0.38, // lush HDR HalfFloat bloom on stamens, dewdrops, ribbon & fireflies without washing out pale petals
+      0.52,
+      0.86,
+    );
+    composer.addPass(bloomPass);
+  }
   renderer.compile(scene, camera);
 
   // Animation state
@@ -604,10 +616,10 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   let frameId = 0;
   let disposed = false;
   let paused = Boolean(options.paused);
+  let tabHidden = typeof document !== 'undefined' ? document.hidden : false;
   let pausedAt = 0;
   const _targetCam = new THREE.Vector3();
   let resettingCam = false;
-  const MAX_SWAY_RAD = THREE.MathUtils.degToRad(15);
 
   const afterDraw = (cb: () => void) => {
     try {
@@ -650,7 +662,8 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     for (let i = 0; i < stemEntries.length; i += 1) {
       const entry = stemEntries[i];
       const lp = easeOutCubic((elapsed - entry.delay) / 1.85);
-      entry.mesh.scale.set(1, Math.max(0.01, lp), 1);
+      entry.mesh.visible = lp > 0.12;
+      entry.mesh.scale.setScalar(Math.max(0.01, lp));
       entry.head.visible = lp > 0.35;
       const headScale = easeOutBack((elapsed - 0.8 - entry.delay) / 1.65);
       entry.head.scale.setScalar(
@@ -745,7 +758,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   };
 
   const tick = (now = performance.now()) => {
-    if (disposed || paused) return;
+    if (disposed || paused || tabHidden || prefersReduced) return;
     renderOnce(now);
     if (isSoftwareGl) {
       afterDraw(() => tick(performance.now()));
@@ -753,6 +766,40 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       frameId = window.requestAnimationFrame(tick);
     }
   };
+
+  const stopFrames = () => {
+    window.cancelAnimationFrame(frameId);
+    window.clearTimeout(frameId);
+  };
+
+  const onVisibilityChange = () => {
+    if (disposed) return;
+    const nowHidden = document.hidden;
+    if (nowHidden === tabHidden) return;
+    tabHidden = nowHidden;
+    if (tabHidden) {
+      pausedAt = performance.now();
+      stopFrames();
+    } else if (!paused && !prefersReduced) {
+      const pauseDuration = pausedAt > 0 ? performance.now() - pausedAt : 0;
+      startTime += pauseDuration;
+      lastFrameAt = performance.now();
+      tick(performance.now());
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const onReducedMotionChange = (e: MediaQueryListEvent) => {
+    prefersReduced = e.matches;
+    if (prefersReduced) {
+      stopFrames();
+      renderOnce(performance.now());
+    } else if (!paused && !tabHidden) {
+      lastFrameAt = performance.now();
+      tick(performance.now());
+    }
+  };
+  reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
 
   const ro = new ResizeObserver((entries) => {
     if (disposed) return;
@@ -769,7 +816,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     renderer.setSize(nw, nh);
     composer?.setSize(nw, nh);
     bloomPass?.resolution.set(Math.max(1, nw / 2), Math.max(1, nh / 2));
-    if (paused) {
+    if (paused || prefersReduced || tabHidden) {
       renderOnce(pausedAt || performance.now());
     }
   });
@@ -784,14 +831,14 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     renderer.setSize(curWidth, curHeight);
     composer?.setPixelRatio(nextDpr);
     composer?.setSize(curWidth, curHeight);
-    if (!scrolling && !paused) {
+    if (!scrolling && !paused && !tabHidden) {
       renderOnce(performance.now());
     }
   });
 
   options.onPhaseChange?.(lastPhase);
   renderOnce(performance.now());
-  if (!paused) {
+  if (!paused && !tabHidden && !prefersReduced) {
     if (isSoftwareGl) {
       afterDraw(() => tick(performance.now()));
     } else {
@@ -829,19 +876,21 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       paused = nextPaused;
       if (paused) {
         pausedAt = performance.now();
-        window.cancelAnimationFrame(frameId);
-        window.clearTimeout(frameId);
-      } else {
+        stopFrames();
+      } else if (!tabHidden && !prefersReduced) {
         const pauseDuration = pausedAt > 0 ? performance.now() - pausedAt : 0;
         startTime += pauseDuration;
         lastFrameAt = performance.now();
         tick(performance.now());
+      } else {
+        renderOnce(performance.now());
       }
     },
     dispose: () => {
       disposed = true;
-      window.cancelAnimationFrame(frameId);
-      window.clearTimeout(frameId);
+      stopFrames();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
       ro.disconnect();
       unsubAdaptiveDpi();
       controls.removeEventListener('start', onControlsStart);
@@ -849,7 +898,6 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       controls.removeEventListener('end', onControlsEnd);
       controls.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
-      textures.dispose();
       envTex.dispose();
       petalGeo.dispose();
       leafGeo.dispose();
@@ -870,8 +918,9 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       floorMat.dispose();
       auraMat.dispose();
       particleMat.dispose();
+      for (const d of localDisposables) d.dispose();
       for (const d of coutureWrap.disposables) d.dispose();
-      composerTarget.dispose();
+      composerTarget?.dispose();
       composer?.dispose();
       renderer.dispose();
     },
