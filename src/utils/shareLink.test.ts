@@ -72,6 +72,22 @@ test('parseShareParams handles malformed or missing query gracefully', () => {
     message: '',
     fromName: '',
   });
+
+  const giftOnly = parseShareParams('?gift=1');
+  assert.deepEqual(giftOnly, {
+    templateId: '001',
+    toName: '',
+    message: '',
+    fromName: '',
+  });
+
+  const giftWithTemplate = parseShareParams('?gift=1&t=16');
+  assert.deepEqual(giftWithTemplate, {
+    templateId: '016',
+    toName: '',
+    message: '',
+    fromName: '',
+  });
 });
 
 test('UTF-8 token base64 round-trip preserves emojis', () => {

@@ -92,21 +92,26 @@ export function buildShareUrl(baseOrigin: string, payload: SharePayload, pathnam
  * Parses a URL query string into a validated SharePayload, or null if not a gift link.
  */
 export function parseShareParams(search: string): SharePayload | null {
-  if (!search || !search.includes('t=')) {
+  if (!search || (!search.includes('t=') && !search.includes('gift='))) {
     return null;
   }
 
   try {
     const params = new URLSearchParams(search);
     const rawId = params.get('t');
-    if (!rawId) return null;
+    const isGiftFlag = params.get('gift') === '1';
 
-    const cleanedDigits = rawId.replace(/^#/, '').trim();
-    if (!/^\d{1,3}$/.test(cleanedDigits)) {
+    let templateId = DEFAULT_FALLBACK_ID;
+    if (rawId) {
+      const cleanedDigits = rawId.replace(/^#/, '').trim();
+      if (!/^\d{1,3}$/.test(cleanedDigits)) {
+        return null;
+      }
+      templateId = cleanedDigits.padStart(3, '0') || DEFAULT_FALLBACK_ID;
+    } else if (!isGiftFlag) {
       return null;
     }
 
-    const templateId = cleanedDigits.padStart(3, '0') || DEFAULT_FALLBACK_ID;
     const toName = cleanText(params.get('to'), 60);
     const message = cleanText(params.get('msg'), 420);
     const fromName = cleanText(params.get('from'), 60);

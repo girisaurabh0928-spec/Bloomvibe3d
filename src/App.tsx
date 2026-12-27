@@ -47,7 +47,10 @@ const ShareCustomizerModal = lazy(() =>
 const GiftExperienceModal = lazy(() =>
   import('./components/GiftExperienceModal').then((m) => ({ default: m.GiftExperienceModal })),
 );
-if (typeof window !== 'undefined' && window.location.search.includes('t=')) {
+if (
+  typeof window !== 'undefined' &&
+  (window.location.search.includes('t=') || window.location.search.includes('gift=1'))
+) {
   void import('./components/GiftExperienceModal');
 }
 const InquiryModal = lazy(() =>
@@ -156,7 +159,7 @@ export default function App() {
       template: matched,
       payload: parsed,
       locked: matched.kind === 'uncatchable',
-      skipSeal: true,
+      skipSeal: false,
       isReceiverLink: true,
     });
     setReceiverStep(1);
@@ -326,7 +329,7 @@ export default function App() {
 
   const handleCloseGift = useCallback(() => {
     setGiftState(null);
-    if (window.location.search.includes('t=')) {
+    if (window.location.search.includes('t=') || window.location.search.includes('gift=')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);

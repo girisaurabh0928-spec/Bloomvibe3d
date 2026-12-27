@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import type { SyntheticEvent } from 'react';
 
 interface LuxuryGiftBoxProps {
   primaryColor?: string;
@@ -6,7 +6,7 @@ interface LuxuryGiftBoxProps {
   accentColor?: string;
   mode?: 'preview' | 'interactive';
   unboxing?: boolean;
-  onOpen?: (e: MouseEvent<HTMLButtonElement>) => void;
+  onOpen?: (e?: SyntheticEvent<HTMLElement>) => void;
 }
 
 const GOLD_RIBBON_VERTICAL =
@@ -35,8 +35,22 @@ export function LuxuryGiftBox({
   return (
     <div
       data-testid={isCompact ? 'luxury-gift-box-preview' : 'luxury-gift-box-stage'}
+      role={isCompact ? undefined : 'button'}
+      tabIndex={isCompact ? undefined : 0}
+      aria-label={isCompact ? undefined : 'Open Babe, This is for You — tap anywhere to unwrap'}
+      onClick={isCompact ? undefined : (e) => onOpen?.(e)}
+      onKeyDown={
+        isCompact
+          ? undefined
+          : (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onOpen?.(e);
+              }
+            }
+      }
       className={`relative mx-auto flex select-none flex-col items-center justify-center ${
-        isCompact ? 'py-2' : 'py-5'
+        isCompact ? 'py-2' : 'cursor-pointer py-5 outline-none focus-visible:ring-2 focus-visible:ring-[#e6c786]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#0d0910] rounded-3xl'
       }`}
     >
       {/* Warm Crimson & Champagne-Gold Studio Glow Behind Box */}
@@ -159,72 +173,72 @@ export function LuxuryGiftBox({
 
         {/* Deep Matte-Textured Crimson Red Gift Box Body */}
         <div
-          className={`relative z-10 -mt-0.5 flex items-center justify-center overflow-hidden rounded-b-2xl rounded-t-sm border border-[#e6c786]/35 shadow-[0_26px_52px_-12px_rgba(0,0,0,0.9)] ${
-            isCompact ? 'h-24 w-[122px]' : 'h-40 w-48 sm:h-48 sm:w-56'
+          className={`relative z-10 -mt-0.5 flex items-center justify-center rounded-b-2xl rounded-t-sm border border-[#e6c786]/35 shadow-[0_26px_52px_-12px_rgba(0,0,0,0.9)] ${
+            isCompact ? 'h-24 w-[122px]' : 'h-40 w-52 sm:h-48 sm:w-60'
           }`}
           style={{
             backgroundImage: `${CRIMSON_TEXTURING}, radial-gradient(ellipse 90% 75% at 50% 18%, #c81d25 0%, #a5141b 55%, #8a0e14 100%)`,
           }}
         >
-          {/* Under-Lid Cast Drop Shadow for True 3D Overhang */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-3.5 bg-gradient-to-b from-black/55 to-transparent"
-          />
+          {/* Clipped inner decorative layers (shadow, ribbons, surge glow) */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-b-2xl rounded-t-sm">
+            {/* Under-Lid Cast Drop Shadow for True 3D Overhang */}
+            <div className="absolute inset-x-0 top-0 z-10 h-3.5 bg-gradient-to-b from-black/55 to-transparent" />
 
-          {/* Vertical Metallic Champagne-Gold Ribbon */}
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-y-0 border-x border-[#fff4d4]/40 shadow-[0_0_12px_rgba(0,0,0,0.35)] ${
-              isCompact ? 'w-5' : 'w-8 sm:w-9'
-            }`}
-            style={{ background: GOLD_RIBBON_VERTICAL }}
-          />
-
-          {/* Horizontal Metallic Champagne-Gold Ribbon */}
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-0 border-y border-[#fff4d4]/40 shadow-[0_2px_10px_rgba(0,0,0,0.38)] ${
-              isCompact ? 'h-4' : 'h-7 sm:h-8'
-            }`}
-            style={{ background: GOLD_RIBBON_HORIZONTAL }}
-          />
-
-          {/* Warm Champagne & Crimson Light Surge When Lid Pops Open */}
-          {unboxing && (
+            {/* Vertical Metallic Champagne-Gold Ribbon */}
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-20 animate-pulse"
-              style={{
-                background:
-                  'radial-gradient(circle at 50% 10%, #fff8e2 0%, rgba(230,199,134,0.85) 35%, rgba(200,29,37,0.6) 72%, transparent 100%)',
-              }}
+              className={`absolute inset-y-0 left-1/2 -translate-x-1/2 border-x border-[#fff4d4]/40 shadow-[0_0_12px_rgba(0,0,0,0.35)] ${
+                isCompact ? 'w-5' : 'w-8 sm:w-9'
+              }`}
+              style={{ background: GOLD_RIBBON_VERTICAL }}
             />
-          )}
 
-          {/* Sleek Glowing "OPEN 🎁" Centerpiece */}
+            {/* Horizontal Metallic Champagne-Gold Ribbon */}
+            <div
+              className={`absolute inset-x-0 top-1/2 -translate-y-1/2 border-y border-[#fff4d4]/40 shadow-[0_2px_10px_rgba(0,0,0,0.38)] ${
+                isCompact ? 'h-4' : 'h-7 sm:h-8'
+              }`}
+              style={{ background: GOLD_RIBBON_HORIZONTAL }}
+            />
+
+            {/* Warm Champagne & Crimson Light Surge When Lid Pops Open */}
+            {unboxing && (
+              <div
+                className="absolute inset-0 z-20 animate-pulse"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 10%, #fff8e2 0%, rgba(230,199,134,0.85) 35%, rgba(200,29,37,0.6) 72%, transparent 100%)',
+                }}
+              />
+            )}
+          </div>
+
+          {/* Sleek Glowing "Open Babe, This is for You ❤️" Centerpiece (unclipped rounded pill) */}
           {isCompact ? (
             <span
               data-testid="gift-box-open-badge"
-              className="relative z-20 inline-flex items-center justify-center gap-1 rounded-full border-2 border-[#fff3d2]/85 px-3 py-1 text-[11px] font-bold tracking-wider text-white shadow-[0_4px_18px_rgba(0,0,0,0.55),0_0_20px_rgba(230,199,134,0.8)]"
+              className="relative z-20 inline-flex items-center justify-center gap-1 rounded-full border-2 border-[#fff3d2]/85 px-2.5 py-1 text-[9px] font-bold leading-tight text-white shadow-[0_4px_18px_rgba(0,0,0,0.55),0_0_20px_rgba(230,199,134,0.8)] whitespace-nowrap"
               style={{
                 background: 'linear-gradient(135deg, #c81d25 0%, #9b1118 55%, #7a0b10 100%)',
               }}
             >
-              <span>OPEN 🎁</span>
+              <span>OPEN ❤️</span>
             </span>
           ) : (
             <button
               type="button"
               data-testid="gift-box-open-btn"
               disabled={unboxing}
-              onClick={onOpen}
-              className="btn-vibe relative z-30 inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border-2 border-[#fff4d4]/90 px-6 py-2.5 text-sm font-bold tracking-wider text-white shadow-[0_6px_22px_rgba(0,0,0,0.6),0_0_28px_rgba(230,199,134,0.9)] hover:scale-105 hover:shadow-[0_6px_26px_rgba(0,0,0,0.6),0_0_38px_rgba(255,244,212,0.98)] disabled:scale-110 disabled:opacity-85 sm:px-7 sm:text-base"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen?.(e);
+              }}
+              className="btn-vibe relative z-30 inline-flex min-h-[48px] max-w-[290px] cursor-pointer items-center justify-center gap-1.5 rounded-full border-2 border-[#fff4d4]/95 px-5 py-2.5 text-center text-xs font-bold leading-snug tracking-wide text-white shadow-[0_8px_28px_rgba(0,0,0,0.65),0_0_32px_rgba(230,199,134,0.92)] hover:scale-105 hover:shadow-[0_8px_32px_rgba(0,0,0,0.65),0_0_42px_rgba(255,244,212,1)] disabled:scale-110 disabled:opacity-85 sm:min-h-[52px] sm:max-w-none sm:px-7 sm:text-sm sm:whitespace-nowrap"
               style={{
                 background: 'linear-gradient(135deg, #c81d25 0%, #9f1219 52%, #7e0c12 100%)',
               }}
             >
-              <span>{unboxing ? 'OPENING ✨' : 'OPEN 🎁'}</span>
+              <span>{unboxing ? 'Opening… ✨' : 'Open Babe, This is for You ❤️'}</span>
             </button>
           )}
         </div>

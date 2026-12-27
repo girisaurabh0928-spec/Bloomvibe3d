@@ -124,24 +124,36 @@ export function GiftExperienceModal({
     onReceiverStep?.(4);
   };
 
-  const handleOpenGift = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (unboxing) return;
-    onVibe(e);
-    unlockAudio();
-    playCelebrationChord();
-    triggerVibeBurst(
-      e.clientX || window.innerWidth / 2,
-      e.clientY || window.innerHeight / 2,
-      26,
-      true,
-    );
-    triggerConfettiCelebration();
-    setUnboxing(true);
-    window.setTimeout(() => {
-      setStage('bloom');
-      setUnboxing(false);
-    }, 520);
-  };
+  const unboxingStartedRef = useRef(false);
+
+  const handleOpenGift = useCallback(
+    (e?: React.SyntheticEvent<HTMLElement>) => {
+      if (unboxingStartedRef.current || unboxing || stage !== 'sealed') return;
+      unboxingStartedRef.current = true;
+      let cx = window.innerWidth / 2;
+      let cy = window.innerHeight * 0.46;
+      if (e && 'clientX' in e && 'clientY' in e) {
+        const px = typeof e.clientX === 'number' ? e.clientX : 0;
+        const py = typeof e.clientY === 'number' ? e.clientY : 0;
+        if (px > 0 || py > 0) {
+          cx = px;
+          cy = py;
+        }
+      }
+      unlockAudio();
+      playCelebrationChord();
+      triggerVibeBurst(cx, cy, 42, true);
+      triggerVibeBurst(window.innerWidth / 2, window.innerHeight * 0.45, 28, true);
+      triggerConfettiCelebration();
+      setUnboxing(true);
+      window.setTimeout(() => {
+        setStage('bloom');
+        setUnboxing(false);
+        unboxingStartedRef.current = false;
+      }, 520);
+    },
+    [stage, unboxing],
+  );
 
   const handleReplay = (e: React.MouseEvent<HTMLButtonElement>) => {
     onVibe(e);
@@ -151,6 +163,78 @@ export function GiftExperienceModal({
   };
 
   const canClose = !isYesLocked || yesAccepted;
+
+  if (stage === 'sealed') {
+    return (
+      <div
+        className="fixed inset-0 z-[85] flex cursor-pointer flex-col items-center justify-center overflow-hidden p-5 text-center select-none"
+        style={{
+          background:
+            'radial-gradient(ellipse 68% 58% at 50% 46%, rgba(200, 29, 37, 0.28) 0%, rgba(92, 12, 24, 0.16) 44%, #0d0910 80%), #0d0910',
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gift-modal-title"
+        data-testid="gift-box-sealed-stage"
+        onPointerDown={(e) => {
+          handleOpenGift(e);
+        }}
+        onClick={(e) => {
+          handleOpenGift(e);
+        }}
+      >
+        {/* Top bar — Back to Templates button stops propagation so it doesn't trigger unwrap */}
+        <button
+          type="button"
+          data-testid="back-to-templates-btn"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onVibe(e);
+            onClose();
+          }}
+          className="btn-vibe absolute left-4 top-4 z-30 flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/14 bg-[#140d18]/85 px-3 py-1.5 text-xs font-semibold text-[#faf3f5] backdrop-blur-md hover:bg-white/16 whitespace-nowrap sm:left-6 sm:top-6"
+        >
+          <span aria-hidden="true">←</span>
+          <span>Back to Templates</span>
+        </button>
+
+        <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.24em] text-[#e6c786]/90">
+          BloomVibe3D
+        </p>
+
+        <p className="font-display mt-2 text-2xl font-semibold text-[#ffd8e2] sm:text-3xl">
+          Babe, this is for you ❤️
+        </p>
+        {(payload.toName.trim() || payload.fromName.trim()) && (
+          <p className="mt-1 text-xs font-medium text-[#f5d6ba]">
+            For {recipientName} · From {senderName}
+          </p>
+        )}
+
+        <div className="my-3 w-full max-w-md sm:my-5">
+          <LuxuryGiftBox
+            primaryColor={template.palette.primary}
+            secondaryColor={template.palette.secondary}
+            accentColor={template.palette.accent}
+            mode="interactive"
+            unboxing={unboxing}
+            onOpen={handleOpenGift}
+          />
+        </div>
+
+        <h2
+          id="gift-modal-title"
+          className="font-display text-lg font-semibold tracking-tight text-white/95 sm:text-xl"
+        >
+          {unboxing ? 'Unwrapping Your 3D Bouquet… ✨' : 'Tap anywhere to unwrap your glowing 3D bouquet'}
+        </h2>
+        <p className="mt-1.5 text-xs text-[#d4c3cb]/80">
+          Tap the button, ribbon, lid, or anywhere on screen
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -189,44 +273,6 @@ export function GiftExperienceModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-          {stage === 'sealed' && (
-            <div
-              data-testid="gift-box-sealed-stage"
-              className="flex flex-col items-center py-4 text-center sm:py-6"
-            >
-              <p className="font-display text-lg font-semibold text-[#ff9bb5] sm:text-xl">
-                Babe, this is for you ❤️
-              </p>
-              <p className="mt-1 text-xs font-medium text-[#f5d6ba]">
-                For {recipientName} · From {senderName}
-              </p>
-
-              <div className="my-2 w-full">
-                <LuxuryGiftBox
-                  primaryColor={template.palette.primary}
-                  secondaryColor={template.palette.secondary}
-                  accentColor={template.palette.accent}
-                  mode="interactive"
-                  unboxing={unboxing}
-                  onOpen={handleOpenGift}
-                />
-              </div>
-
-              <h2
-                id="gift-modal-title"
-                className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl"
-              >
-                Tap OPEN to unbox your glowing 3D bouquet
-              </h2>
-              <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#d4c3cb] sm:text-sm">
-                Turn sound on for the chime reveal and watch your custom bouquet bloom live.
-              </p>
-
-              <div className="mt-6 w-full">
-                <AdSlot slotNumber={10} compact />
-              </div>
-            </div>
-          )}
 
           {stage === 'prompt' && (
             <div className="flex flex-col items-center py-4 text-center">
