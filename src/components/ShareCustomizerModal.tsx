@@ -11,7 +11,7 @@ import {
   SHARE_MESSAGE_HEADER,
 } from '../utils/shareLink';
 import { LuxuryGiftBox } from './LuxuryGiftBox';
-import { AdSlot } from './AdSlot';
+import { ShareModalNativeBannerAd } from './AdsterraUnits';
 
 export interface PreviewGiftCustom {
   question?: string;
@@ -21,6 +21,7 @@ export interface PreviewGiftCustom {
 
 interface ShareCustomizerModalProps {
   template: BloomTemplate;
+  isOpen?: boolean;
   onClose: () => void;
   onPreviewGift: (payload: SharePayload, custom?: PreviewGiftCustom) => void;
   onVibe: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -29,6 +30,7 @@ interface ShareCustomizerModalProps {
 
 export function ShareCustomizerModal({
   template,
+  isOpen = true,
   onClose,
   onPreviewGift,
   onVibe,
@@ -290,7 +292,7 @@ export function ShareCustomizerModal({
                 <span>Preview Receiver&apos;s Gift Box Reveal</span>
               </button>
 
-              <AdSlot slotNumber={8} compact />
+              <ShareModalNativeBannerAd isOpen={isOpen} />
             </div>
 
             {/* Right / Left Form Column: Optional Custom Question & Note */}

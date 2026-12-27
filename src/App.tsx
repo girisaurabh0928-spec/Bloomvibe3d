@@ -15,7 +15,11 @@ import { completePreloader, setPreloaderProgress } from './utils/preloader';
 import { Bouquet3DViewport } from './components/Bouquet3DViewport';
 import { TemplateCard } from './components/TemplateCard';
 import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
-import { AdSlot } from './components/AdSlot';
+import { LiveVisitorBadge } from './components/LiveVisitorBadge';
+import {
+  MediumRectAdCard,
+  MobileBottomAdStrip,
+} from './components/AdsterraUnits';
 
 const ParticleBurstOverlay = lazy(() =>
   import('./components/ParticleBurstOverlay').then((m) => ({ default: m.ParticleBurstOverlay })),
@@ -106,6 +110,7 @@ export default function App() {
   );
   const [rowStride, setRowStride] = useState(CARD_ROW_STRIDE_PX);
   const [windowStart, setWindowStart] = useState(0);
+  const [opensBump, setOpensBump] = useState(0);
   const virtualGridRef = useRef<HTMLDivElement | null>(null);
 
   const heroTemplate = TEMPLATES[0];
@@ -260,6 +265,7 @@ export default function App() {
   const bottomSpacerHeight = Math.max(0, totalRows - endRow) * rowStride;
 
   const openTemplateInstant = useCallback((tpl: BloomTemplate) => {
+    setOpensBump((n) => n + 1);
     setGiftState({
       template: tpl,
       payload: {
@@ -471,6 +477,10 @@ export default function App() {
               <span aria-hidden="true" className="shrink-0">🎮</span>
               <span>Play Question Game with Partner</span>
             </button>
+
+            <div className="col-span-2 flex justify-center sm:col-span-1">
+              <LiveVisitorBadge opensBump={opensBump} />
+            </div>
           </div>
         </section>
 
@@ -657,8 +667,8 @@ export default function App() {
               {bottomSpacerHeight > 0 && (
                 <div aria-hidden="true" style={{ height: `${bottomSpacerHeight}px` }} />
               )}
-              <div className="py-4">
-                <AdSlot slotNumber={1} />
+              <div className="space-y-4 py-4">
+                <MediumRectAdCard />
               </div>
             </div>
           )}
@@ -780,7 +790,7 @@ export default function App() {
       </main>
 
       {/* Footer with Global Client DFY CTA */}
-      <footer className="section-perf-contain border-t border-white/10 bg-[#0a070d]/90">
+      <footer className="section-perf-contain border-t border-white/10 bg-[#0a070d]/90 pb-20">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-4 py-10 text-center sm:px-6">
           <button
             type="button"
@@ -819,6 +829,7 @@ export default function App() {
         {shareTemplate && (
           <ShareCustomizerModal
             template={shareTemplate}
+            isOpen={Boolean(shareTemplate)}
             onClose={() => setShareTemplate(null)}
             onPreviewGift={handlePreviewGiftFromCustomizer}
             onVibe={(e) => triggerVibe(e, 1.08)}
@@ -851,6 +862,8 @@ export default function App() {
           />
         )}
       </Suspense>
+
+      <MobileBottomAdStrip hidden={anyModalOpen} />
     </div>
   );
 }

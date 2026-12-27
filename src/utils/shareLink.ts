@@ -42,8 +42,10 @@ export function buildShortShareUrl(
   const cleanOrigin = baseOrigin.replace(/\/+$/, '');
   const numeric = String(parseInt(templateId.replace(/^#/, ''), 10) || 1);
   const params = new URLSearchParams();
-  params.set('gift', '1');
-  params.set('t', numeric);
+
+  if (numeric !== '1') {
+    params.set('t', numeric);
+  }
 
   if (custom) {
     const q = cleanText(custom.question, 140);
@@ -61,6 +63,11 @@ export function buildShortShareUrl(
     if (from) params.set('from', from);
     if (msg && msg !== defaultMsg) params.set('msg', msg);
   }
+
+  if (params.toString().length > 0 && !params.has('t')) {
+    params.set('t', numeric);
+  }
+  params.set('gift', '1');
 
   return `${cleanOrigin}${safePath}?${params.toString()}`;
 }

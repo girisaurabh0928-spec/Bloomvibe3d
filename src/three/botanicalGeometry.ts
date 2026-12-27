@@ -153,8 +153,9 @@ export function createSculptedPetalGeometry(
   secondaryHex: string,
   accentHex: string,
 ): THREE.BufferGeometry {
-  const uSeg = 12;
-  const vSeg = 12;
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  const uSeg = isMobile ? 6 : 12;
+  const vSeg = isMobile ? 6 : 12;
 
   const positions: number[] = [];
   const uvs: number[] = [];

@@ -62,8 +62,12 @@ class AdaptiveDpiController {
     return detectLowTierDevice();
   }
 
+  public isMobileViewport(): boolean {
+    return typeof window !== 'undefined' && window.innerWidth < 768;
+  }
+
   public getParticleFactor(): number {
-    return this.isLowTier() ? 0.5 : 1;
+    return this.isLowTier() || this.isMobileViewport() ? 0.5 : 1;
   }
 
   public getTargetDpr(_isSoftwareGl = false): number {

@@ -3,7 +3,7 @@ import { Check, Copy, X } from 'lucide-react';
 import type { BloomTemplate } from '../types';
 import { formatTemplateNumber } from '../data/templates';
 import { generateHtmlCode, generatePythonCode } from '../utils/codeGenerator';
-import { AdSlot } from './AdSlot';
+import { CodeModalMediumRectAd } from './AdsterraUnits';
 
 interface CodeModalProps {
   template: BloomTemplate;
@@ -156,25 +156,27 @@ export function CodeModal({ template, onClose, onVibe }: CodeModalProps) {
           </button>
         </div>
 
-        {/* Scrollable code viewport */}
-        <div className="flex-1 overflow-auto bg-[#0f0f17] p-4 font-mono-code text-[12px] leading-relaxed text-[#e8e3ec] sm:p-5 sm:text-[13px]">
-          <pre className="m-0">
-            <code>
-              {lines.map((line, idx) => (
-                <div key={idx} className="flex gap-4 whitespace-pre">
-                  <span className="w-7 shrink-0 select-none text-right text-[#585a70]">
-                    {idx + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">{renderHighlightedLine(line, tab, idx)}</span>
-                </div>
-              ))}
-            </code>
-          </pre>
-        </div>
+        {/* Scrollable code viewport + 300x250 Medium Rectangle ad right below */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="max-h-[52dvh] overflow-auto bg-[#0f0f17] p-4 font-mono-code text-[12px] leading-relaxed text-[#e8e3ec] sm:p-5 sm:text-[13px]">
+            <pre className="m-0">
+              <code>
+                {lines.map((line, idx) => (
+                  <div key={idx} className="flex gap-4 whitespace-pre">
+                    <span className="w-7 shrink-0 select-none text-right text-[#585a70]">
+                      {idx + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">{renderHighlightedLine(line, tab, idx)}</span>
+                  </div>
+                ))}
+              </code>
+            </pre>
+          </div>
 
-        {/* Inline ad slot */}
-        <div className="safe-pb border-t border-white/8 bg-[#14141d] px-4 py-3">
-          <AdSlot slotNumber={9} compact />
+          {/* Adsterra 300x250 Medium Rectangle Banner */}
+          <div className="safe-pb border-t border-white/8 bg-[#14141d] px-4 py-4">
+            <CodeModalMediumRectAd />
+          </div>
         </div>
       </div>
     </div>

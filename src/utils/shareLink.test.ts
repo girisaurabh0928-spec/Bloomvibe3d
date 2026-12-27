@@ -27,15 +27,18 @@ test('UTF-8 share link round-trips emojis, accents, and punctuation safely', () 
   assert.deepEqual(parsed, payload);
 });
 
-test('short share URL includes ?gift=1&t=N and formats exact share message', () => {
+test('short share URL ends in ?gift=1 and formats exact share message', () => {
   const shortUrl = buildShortShareUrl('https://bloomvibe3d.app', '001', '/');
-  assert.equal(shortUrl, 'https://bloomvibe3d.app/?gift=1&t=1');
+  assert.equal(shortUrl, 'https://bloomvibe3d.app/?gift=1');
 
   const unchangedMsgUrl = buildShortShareUrl('https://bloomvibe3d.app', '001', '/', {
     message: 'Default note',
     defaultMessage: 'Default note',
   });
-  assert.equal(unchangedMsgUrl, 'https://bloomvibe3d.app/?gift=1&t=1');
+  assert.equal(unchangedMsgUrl, 'https://bloomvibe3d.app/?gift=1');
+
+  const templateFiveUrl = buildShortShareUrl('https://bloomvibe3d.app', '005', '/');
+  assert.equal(templateFiveUrl, 'https://bloomvibe3d.app/?t=5&gift=1');
 
   const customUrl = buildShortShareUrl('https://bloomvibe3d.app', '001', '/', {
     question: 'Will you go to Paris?',
@@ -55,20 +58,20 @@ test('short share URL includes ?gift=1&t=N and formats exact share message', () 
   assert.equal(sp.get('y'), 'Oui! 💖');
   assert.equal(sp.get('n'), 'Nope');
 
-  const parsed = parseShareParams('?gift=1&t=1');
+  const parsed = parseShareParams('?gift=1');
   assert.equal(parsed?.templateId, '001');
 
   const expectedMessage = `${SHARE_MESSAGE_HEADER}\n${shortUrl}`;
   assert.equal(buildShareMessage(shortUrl), expectedMessage);
   assert.equal(
     expectedMessage,
-    '🎁✨ Open Babe, This is for You ❤️ ✨🎁\n👇 Tap to unwrap your surprise:\nhttps://bloomvibe3d.app/?gift=1&t=1',
+    '🎁✨ Open Babe, This is for You ❤️ ✨🎁\n👇 Tap to unwrap your surprise:\nhttps://bloomvibe3d.app/?gift=1',
   );
 
   const html = buildRichShareHtml(shortUrl);
   assert.equal(
     html,
-    '🎁✨ Open Babe, This is for You ❤️ ✨🎁<br/>👇 Tap to unwrap your surprise:<br/><a href="https://bloomvibe3d.app/?gift=1&amp;t=1">https://bloomvibe3d.app/?gift=1&amp;t=1</a>',
+    '🎁✨ Open Babe, This is for You ❤️ ✨🎁<br/>👇 Tap to unwrap your surprise:<br/><a href="https://bloomvibe3d.app/?gift=1">https://bloomvibe3d.app/?gift=1</a>',
   );
   assert.equal(SHARE_LINK_TEXT, 'Babe, this is for you — click here ❤️');
 });
