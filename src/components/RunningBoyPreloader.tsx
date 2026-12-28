@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { adaptiveDpi } from '../three/adaptiveDpi';
 
 interface RunningBoyPreloaderProps {
   /** Micro-text displayed directly beneath the 0% -> 100% counter */
@@ -67,7 +68,8 @@ export function RunningBoyPreloader({
 
     const canvas = trailCanvasRef.current;
     const ctx = canvas ? canvas.getContext('2d') : null;
-    const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.5);
+    const isBudgetTier = adaptiveDpi.isLowTier();
+    const dpr = adaptiveDpi.getTargetDpr(false);
     let canvasW = 560;
     let canvasH = 220;
 
@@ -161,8 +163,10 @@ export function RunningBoyPreloader({
 
         if (p.kind === 'sparkle') {
           ctx.fillStyle = '#FFE8A6';
-          ctx.shadowColor = '#FFD466';
-          ctx.shadowBlur = 8;
+          if (!isBudgetTier) {
+            ctx.shadowColor = '#FFD466';
+            ctx.shadowBlur = 8;
+          }
           const s = p.size;
           ctx.beginPath();
           ctx.moveTo(0, -s * 1.4);
@@ -177,8 +181,10 @@ export function RunningBoyPreloader({
           ctx.fill();
         } else {
           ctx.fillStyle = p.kind === 'petal' ? '#e8244f' : '#f7d996';
-          ctx.shadowColor = p.kind === 'petal' ? '#ff4d79' : '#ffe299';
-          ctx.shadowBlur = 6;
+          if (!isBudgetTier) {
+            ctx.shadowColor = p.kind === 'petal' ? '#ff4d79' : '#ffe299';
+            ctx.shadowBlur = 6;
+          }
           ctx.beginPath();
           ctx.ellipse(0, 0, p.size, p.size * 0.58, 0, 0, Math.PI * 2);
           ctx.fill();

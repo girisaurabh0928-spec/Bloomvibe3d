@@ -1,3 +1,5 @@
+import { adaptiveDpi } from '../three/adaptiveDpi';
+
 export interface Fireworks2DCallbacks {
   onLaunch?: () => void;
   onBoom?: (intensity: number) => void;
@@ -104,12 +106,40 @@ export function createFireworks2DOverlay(
     const rect = parent.getBoundingClientRect();
     width = Math.max(240, Math.floor(rect.width));
     height = Math.max(180, Math.floor(rect.height));
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = adaptiveDpi.getTargetDpr(false);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
   resize();
+  const unsubAdaptive = adaptiveDpi.subscribe(() => {
+    resize();
+  });
+
+  // Pre-bake cached radial glow flash sprites per palette color once (zero per-frame gradient allocations)
+  const flashSprites = new Map<string, HTMLCanvasElement>();
+  const getFlashSprite = (color: string): HTMLCanvasElement => {
+    let sprite = flashSprites.get(color);
+    if (sprite) return sprite;
+    const sz = 64;
+    sprite = document.createElement('canvas');
+    sprite.width = sz;
+    sprite.height = sz;
+    const sctx = sprite.getContext('2d');
+    if (sctx) {
+      const grad = sctx.createRadialGradient(sz / 2, sz / 2, 0, sz / 2, sz / 2, sz / 2);
+      grad.addColorStop(0, color);
+      grad.addColorStop(0.32, color);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, sz, sz);
+    }
+    flashSprites.set(color, sprite);
+    return sprite;
+  };
+  for (let i = 0; i < PALETTE.length; i++) {
+    getFlashSprite(PALETTE[i]);
+  }
 
   const rockets: Rocket2D[] = Array.from({ length: MAX_ROCKETS }, () => ({
     active: false,
@@ -192,7 +222,7 @@ export function createFireworks2DOverlay(
 
     const isNarrow = width < 520;
     const baseCount = kind === 'willow' ? (isNarrow ? 48 : 74) : isNarrow ? 56 : 86;
-    const count = Math.floor(baseCount * intensity);
+    const count = Math.max(22, Math.floor(baseCount * intensity * adaptiveDpi.getParticleFactor()));
     const baseSpeed = (isNarrow ? 115 : 165) * intensity;
 
     for (let i = 0; i < count; i++) {
@@ -476,15 +506,10 @@ export function createFireworks2DOverlay(
       }
 
       const alpha = Math.pow(1 - p, 1.7);
-      const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.radius * (0.45 + p * 0.65));
-      grad.addColorStop(0, f.color);
-      grad.addColorStop(0.32, f.color);
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      const r = f.radius * (0.45 + p * 0.65);
+      const sprite = getFlashSprite(f.color);
       ctx.globalAlpha = alpha * 0.42;
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.radius * (0.45 + p * 0.65), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.drawImage(sprite, f.x - r, f.y - r, r * 2, r * 2);
 
       // Mirror multi-band shimmering horizontal water reflection streaks below horizon
       const baseReflY = horizonY + Math.max(4, (horizonY - f.y) * 0.44);
@@ -587,6 +612,7 @@ export function createFireworks2DOverlay(
     triggerPresetCelebration,
     replayShow,
     dispose: () => {
+      unsubAdaptive();
       window.cancelAnimationFrame(rafId);
       scheduledTimers.forEach((id) => window.clearTimeout(id));
       scheduledTimers.clear();

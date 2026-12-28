@@ -217,7 +217,7 @@ export function NewYear2027Scene({
         data-testid="newyear-sky-stage"
         onPointerDown={handleSkyPointerDown}
         onPointerMove={handleSkyPointerMove}
-        className={`relative order-1 w-full cursor-crosshair overflow-hidden select-none bg-[#02040a] ${
+        className={`contain-layout-paint relative order-1 w-full cursor-crosshair overflow-hidden select-none bg-[#02040a] ${
           fullScreenReveal
             ? 'flex-1'
             : 'h-[38dvh] min-h-[210px] rounded-2xl border border-[#FFE599]/18 shadow-[0_32px_90px_rgba(0,0,0,0.9)] min-[769px]:h-auto min-[769px]:min-h-[66vh] min-[769px]:rounded-3xl'
@@ -394,7 +394,7 @@ export function NewYear2027Scene({
       {!fullScreenReveal && (
         <div
           data-testid="newyear-share-panel"
-          className="order-4 mt-3 rounded-3xl border border-white/[0.09] bg-[#070b14]/92 p-4 shadow-2xl backdrop-blur-xl min-[769px]:order-3 min-[769px]:mt-4 sm:p-6"
+          className="contain-layout-paint order-4 mt-3 rounded-3xl border border-white/[0.09] bg-[#070b14]/92 p-4 shadow-2xl backdrop-blur-xl min-[769px]:order-3 min-[769px]:mt-4 sm:p-6"
         >
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>

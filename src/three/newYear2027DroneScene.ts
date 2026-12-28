@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { adaptiveDpi } from './adaptiveDpi';
 
 export interface NewYearDroneCallbacks {
   onFlareWhistle?: () => void;
@@ -262,15 +263,17 @@ export function createNewYear2027DroneScene(
     powerPreference: 'high-performance',
     alpha: false,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const isSoftwareGl = /swiftshader|llvmpipe|software/i.test(
+    (() => {
+      const glProbe = renderer.getContext();
+      const ext = glProbe.getExtension('WEBGL_debug_renderer_info');
+      return ext ? String(glProbe.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    })(),
+  );
+  renderer.setPixelRatio(adaptiveDpi.getTargetDpr(isSoftwareGl));
   renderer.setClearColor(0x04050a, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
-
-  const gl = renderer.getContext();
-  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-  const glRendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-  const isSoftwareGl = /swiftshader|llvmpipe|software/i.test(glRendererStr);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x04050a);
@@ -761,7 +764,8 @@ export function createNewYear2027DroneScene(
 
   const triggerBurst = (x: number, y: number, z: number, style: BurstStyle, intensity = 1) => {
     const palette = STYLE_COLORS[style];
-    const count = Math.floor((isMobile ? 105 : 195) * intensity);
+    const baseCount = isMobile ? 105 : 195;
+    const count = Math.max(36, Math.floor(baseCount * intensity * adaptiveDpi.getParticleFactor()));
 
     const bl = burstLights[nextLightIdx];
     nextLightIdx = (nextLightIdx + 1) % MAX_BURST_LIGHTS;
@@ -956,12 +960,19 @@ export function createNewYear2027DroneScene(
     callbacks.onGrandVolley?.();
   };
 
+  let curW = 640;
+  let curH = 360;
+  let curDpr = adaptiveDpi.getTargetDpr(isSoftwareGl);
+  let sceneDisposed = false;
+
   const resize = () => {
     const parent = canvas.parentElement;
-    if (!parent) return;
+    if (!parent || sceneDisposed) return;
     const rect = parent.getBoundingClientRect();
     const w = Math.max(280, Math.floor(rect.width));
     const h = Math.max(180, Math.floor(rect.height));
+    curW = w;
+    curH = h;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     bloomPass.setSize(Math.floor(w * 0.5), Math.floor(h * 0.5));
@@ -971,15 +982,29 @@ export function createNewYear2027DroneScene(
   };
   resize();
 
+  const unsubAdaptive = adaptiveDpi.subscribe((_motion, nextDpr) => {
+    if (sceneDisposed) return;
+    const target = isSoftwareGl ? 1 : nextDpr;
+    if (Math.abs(target - curDpr) < 0.04) return;
+    curDpr = target;
+    renderer.setPixelRatio(target);
+    renderer.setSize(curW, curH, false);
+    composer.setPixelRatio(target);
+    composer.setSize(curW, curH);
+  });
+
   let rafId = 0;
   let lastNow = performance.now();
   let paused = document.hidden;
 
   const tick = (now: number) => {
-    if (paused) return;
+    if (paused || sceneDisposed) return;
     const dt = Math.min(0.034, Math.max(0.004, (now - lastNow) / 1000));
     lastNow = now;
     showTime += dt;
+    if (!isSoftwareGl) {
+      adaptiveDpi.reportFrame(dt, now);
+    }
 
     // ------------------------------------------------------------------
     // Choreographed Grand Finale Sequence
@@ -998,7 +1023,8 @@ export function createNewYear2027DroneScene(
 
       // Blazing flare head + swirling gold dust helix
       emitSpark(0, flareY, -24, (Math.random() - 0.5) * 0.8, -1.2, (Math.random() - 0.5) * 0.8, 2.2, 1.9, 1.1, 0.45, 0.94, 0.6, 0);
-      for (let h = 0; h < (isMobile ? 2 : 4); h++) {
+      const helixCount = isMobile || adaptiveDpi.isLowTier() ? 2 : 4;
+      for (let h = 0; h < helixCount; h++) {
         const a = helixAngle + h * 1.57;
         emitSpark(
           Math.cos(a) * helixR,
@@ -1205,6 +1231,8 @@ export function createNewYear2027DroneScene(
       rafId = window.requestAnimationFrame(tick);
     } else {
       window.cancelAnimationFrame(rafId);
+      scheduledTimers.forEach((id) => window.clearTimeout(id));
+      scheduledTimers.clear();
     }
   };
 
@@ -1230,6 +1258,8 @@ export function createNewYear2027DroneScene(
     triggerGrandFinale,
     replayChoreography,
     dispose: () => {
+      sceneDisposed = true;
+      unsubAdaptive();
       window.cancelAnimationFrame(rafId);
       scheduledTimers.forEach((id) => window.clearTimeout(id));
       scheduledTimers.clear();
@@ -1243,6 +1273,7 @@ export function createNewYear2027DroneScene(
       gradePass.dispose();
       outputPass.dispose();
       renderPass.dispose();
+      scene.clear();
       renderer.dispose();
     },
   };

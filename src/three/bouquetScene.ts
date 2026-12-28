@@ -673,10 +673,10 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
           (stemSpecs[i]?.scale ?? 1) *
           (template.flowerType === 'heart' ? 0.56 : 1),
       );
-      entry.leafMeshes.forEach((leaf, li) => {
+      for (let li = 0; li < entry.leafMeshes.length; li += 1) {
         const leafP = easeOutCubic((elapsed - 0.45 - entry.delay - li * 0.1) / 1.2);
-        leaf.scale.setScalar(Math.max(0.01, leafP * 0.72));
-      });
+        entry.leafMeshes[li].scale.setScalar(Math.max(0.01, leafP * 0.72));
+      }
     }
 
     for (let i = 0; i < allPetals.length; i += 1) {
@@ -695,6 +695,9 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
 
     const dt = Math.min(0.08, Math.max(0.001, (now - lastFrameAt) / 1000));
     lastFrameAt = now;
+    if (!isSoftwareGl && !prefersReduced) {
+      adaptiveDpi.reportFrame(dt, now);
+    }
 
     // Continuous graceful 360° live auto-rotation + organic breeze sway
     const autoRotateY = prefersReduced ? 0 : elapsed * 0.28 * (userDragging ? 0.15 : 1);
@@ -703,7 +706,8 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     bouquetRoot.rotation.x = Math.cos(elapsed * 0.58) * 0.016 * stemGlobal;
 
     if (butterflyGroup.visible) {
-      for (const b of butterflies) {
+      for (let bi = 0; bi < butterflies.length; bi += 1) {
+        const b = butterflies[bi];
         const ang = elapsed * b.orbitSpeed + b.phase;
         b.group.position.set(
           Math.cos(ang) * b.orbitRadius,
@@ -925,6 +929,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       for (const d of coutureWrap.disposables) d.dispose();
       composerTarget?.dispose();
       composer?.dispose();
+      scene.clear();
       renderer.dispose();
     },
   };

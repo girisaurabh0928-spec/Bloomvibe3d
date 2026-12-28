@@ -63,7 +63,7 @@ export function GiftExperienceModal({
 
   useEffect(() => {
     onReceiverStep?.(stage === 'sealed' ? 1 : stage === 'prompt' ? 2 : 3);
-    if (stage === 'sealed') {
+    if (stage === 'sealed' && !onUnboxOverride) {
       void import('../three/bouquetScene');
     }
     if (stage === 'bloom') {

@@ -179,7 +179,7 @@ export function Bouquet3DViewport({
       data-testid="bouquet-3d-viewport"
       data-bloom-phase={phase}
       data-paused={String(paused || !inView)}
-      className={`relative w-full overflow-hidden rounded-2xl border border-white/12 bg-[#110a15] ${className}`}
+      className={`contain-layout-paint relative w-full overflow-hidden rounded-2xl border border-white/12 bg-[#110a15] ${className}`}
     >
       {/* Dedicated isolated WebGL canvas container (zero sibling backdrop-filter over canvas) */}
       {webglFailed ? (

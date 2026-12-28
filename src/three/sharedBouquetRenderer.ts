@@ -103,6 +103,7 @@ class SharedBouquetRenderer {
   private isLowTier = false;
   private useComposer = true;
   private tabHidden = false;
+  private themePaused = false;
 
   private textures: BotanicalTextureSet | null = null;
   private envTex: THREE.Texture | null = null;
@@ -888,9 +889,9 @@ class SharedBouquetRenderer {
       s.head.visible = lp > 0.3;
       const hs = easeOutBack((elapsed - 0.7 - s.delay) / 1.6);
       s.head.scale.setScalar(Math.max(0.01, hs) * s.baseScale);
-      for (const leaf of s.leafMeshes) {
+      for (let li = 0; li < s.leafMeshes.length; li += 1) {
         const lfp = easeOutCubic((elapsed - 0.45 - s.delay) / 1.2);
-        leaf.scale.setScalar(Math.max(0.01, lfp * 0.74));
+        s.leafMeshes[li].scale.setScalar(Math.max(0.01, lfp * 0.74));
       }
     }
 
@@ -1017,8 +1018,16 @@ class SharedBouquetRenderer {
     }
   }
 
+  private lastLoopNow = 0;
+
   private renderFrame = (now: number) => {
-    if (!this.running || !this.renderer || this.tabHidden) return;
+    if (!this.running || !this.renderer || this.tabHidden || this.themePaused) return;
+
+    if (this.lastLoopNow > 0 && !this.isSoftwareGl) {
+      const loopDt = (now - this.lastLoopNow) / 1000;
+      adaptiveDpi.reportFrame(loopDt, now);
+    }
+    this.lastLoopNow = now;
 
     // Pause card rendering whenever any modal is open so preview/share gets 100% GPU
     if (document.body.dataset.modalOpen === 'true') {
@@ -1055,7 +1064,7 @@ class SharedBouquetRenderer {
   };
 
   private scheduleNext() {
-    if (!this.running || this.tabHidden || this.prefersReduced) return;
+    if (!this.running || this.tabHidden || this.themePaused || this.prefersReduced) return;
     if (this.isSoftwareGl) {
       this.frameId = window.setTimeout(() => this.renderFrame(performance.now()), 110);
     } else {
@@ -1064,7 +1073,7 @@ class SharedBouquetRenderer {
   }
 
   private startLoop() {
-    if (this.running || this.tabHidden || this.prefersReduced) return;
+    if (this.running || this.tabHidden || this.themePaused || this.prefersReduced) return;
     this.running = true;
     this.scheduleNext();
   }
@@ -1075,8 +1084,97 @@ class SharedBouquetRenderer {
     window.clearTimeout(this.frameId);
   }
 
+  private disposeGpuResources() {
+    if (this.bootTimer !== null) {
+      window.clearTimeout(this.bootTimer);
+      this.bootTimer = null;
+    }
+    if (this.bootRaf) {
+      window.cancelAnimationFrame(this.bootRaf);
+      this.bootRaf = 0;
+    }
+    this.stopLoop();
+    this.lastLoopNow = 0;
+
+    for (const entry of this.entries.values()) {
+      if (entry.sceneData) {
+        this.disposeCardScene(entry.sceneData);
+        entry.sceneData = null;
+        entry.renderedOnce = false;
+      }
+    }
+
+    this.petalGeoCache.forEach((g) => g.dispose());
+    this.petalGeoCache.clear();
+    this.stemTubeCache.forEach((g) => g.dispose());
+    this.stemTubeCache = [];
+    this.leafGeo?.dispose();
+    this.leafGeo = null;
+    this.crystalGeo?.dispose();
+    this.crystalGeo = null;
+    this.heartGeo?.dispose();
+    this.heartGeo = null;
+    this.floorGeo?.dispose();
+    this.floorGeo = null;
+    this.shadowGeo?.dispose();
+    this.shadowGeo = null;
+    this.vaseRimGeo?.dispose();
+    this.vaseRimGeo = null;
+    this.vaseFootGeo?.dispose();
+    this.vaseFootGeo = null;
+    this.waterDiscGeo?.dispose();
+    this.waterDiscGeo = null;
+    this.sharedDewMat?.dispose();
+    this.sharedDewMat = null;
+    this.sharedGoldMat?.dispose();
+    this.sharedGoldMat = null;
+    this.sharedCrystalMat?.dispose();
+    this.sharedCrystalMat = null;
+    this.envTex?.dispose();
+    this.envTex = null;
+    this.composerTarget?.dispose();
+    this.composerTarget = null;
+    this.composer?.dispose();
+    this.composer = null;
+    this.bloomPass?.dispose();
+    this.bloomPass = null;
+    this.renderPass?.dispose();
+    this.renderPass = null;
+
+    this.unsubAdaptiveDpi?.();
+    this.unsubAdaptiveDpi = null;
+    this.observer?.disconnect();
+    this.observer = null;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    window.removeEventListener('scroll', this.onPassiveScroll);
+
+    if (this.renderer) {
+      if (this.contextLostHandler) {
+        this.renderer.domElement.removeEventListener('webglcontextlost', this.contextLostHandler);
+      }
+      this.renderer.dispose();
+      this.renderer = null;
+    }
+    this.contextLostHandler = null;
+  }
+
+  public setThemePaused(paused: boolean) {
+    this.themePaused = paused;
+    if (paused) {
+      this.disposeGpuResources();
+    } else {
+      const now = performance.now();
+      for (const entry of this.entries.values()) {
+        if (entry.sceneData) entry.sceneData.lastTick = now;
+      }
+      this.wakeIfNeeded();
+    }
+  }
+
   public wakeIfNeeded() {
-    if (this.tabHidden || this.prefersReduced) return;
+    if (this.tabHidden || this.themePaused || this.prefersReduced) return;
     for (const entry of this.entries.values()) {
       if (entry.active) {
         this.startLoop();

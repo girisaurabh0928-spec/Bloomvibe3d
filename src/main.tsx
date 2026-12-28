@@ -5,13 +5,21 @@ import { setPreloaderProgress } from './utils/preloader';
 
 setPreloaderProgress(35);
 
-// Preload Three.js core and the hero 3D bouquet scene immediately at boot so the
-// glowing blooming rose bouquet renders as the golden preloader reaches 100%.
+const isNewYearEntry =
+  typeof window !== 'undefined' && window.location.search.includes('theme=newyear2027');
+
+// Preload Three.js core and ONLY the initial tab's 3D scene for strict tab splitting.
 void import('three').then(() => {
   setPreloaderProgress(58);
 });
-void import('./three/bouquetScene').then(() => {
-  setPreloaderProgress(78);
-});
+if (isNewYearEntry) {
+  void import('./components/NewYear2027Scene').then(() => {
+    setPreloaderProgress(78);
+  });
+} else {
+  void import('./three/bouquetScene').then(() => {
+    setPreloaderProgress(78);
+  });
+}
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -56,23 +56,46 @@ function enqueueAtOptionsScript(
   );
 }
 
+function scheduleAfterIdle(fn: () => void, delayMs = 150): () => void {
+  let cancelled = false;
+  let timerId = 0;
+  let idleId = 0;
+  const rafId = window.requestAnimationFrame(() => {
+    if (cancelled) return;
+    const run = () => {
+      timerId = window.setTimeout(() => {
+        if (!cancelled) fn();
+      }, delayMs);
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(run, { timeout: 350 });
+    } else {
+      run();
+    }
+  });
+
+  return () => {
+    cancelled = true;
+    window.cancelAnimationFrame(rafId);
+    const w = window as Window & { cancelIdleCallback?: (id: number) => void };
+    if (idleId && typeof w.cancelIdleCallback === 'function') {
+      w.cancelIdleCallback(idleId);
+    }
+    window.clearTimeout(timerId);
+  };
+}
+
 function useDeferredReady(delayMs = 150): boolean {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    let timerId = 0;
-    const rafId = window.requestAnimationFrame(() => {
-      timerId = window.setTimeout(() => {
-        if (!cancelled) setReady(true);
-      }, delayMs);
-    });
-
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
-    };
+    return scheduleAfterIdle(() => {
+      setReady(true);
+    }, delayMs);
   }, [delayMs]);
 
   return ready;
@@ -151,19 +174,13 @@ export function CodeModalMediumRectAd() {
     if (!container) return;
 
     let cancelled = false;
-    let timerId = 0;
-    const rafId = window.requestAnimationFrame(() => {
-      timerId = window.setTimeout(() => {
-        if (!cancelled) {
-          enqueueAtOptionsScript(container, MEDIUM_RECT_KEY, 300, 250, () => cancelled);
-        }
-      }, 150);
-    });
+    const cancelSchedule = scheduleAfterIdle(() => {
+      enqueueAtOptionsScript(container, MEDIUM_RECT_KEY, 300, 250, () => cancelled);
+    }, 150);
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
+      cancelSchedule();
     };
   }, []);
 
@@ -199,19 +216,13 @@ export function NewYearInlineStripAd({ className = 'mt-4' }: { className?: strin
     if (!container) return;
 
     let cancelled = false;
-    let timerId = 0;
-    const rafId = window.requestAnimationFrame(() => {
-      timerId = window.setTimeout(() => {
-        if (!cancelled) {
-          enqueueAtOptionsScript(container, MOBILE_STRIP_KEY, 320, 50, () => cancelled);
-        }
-      }, 150);
-    });
+    const cancelSchedule = scheduleAfterIdle(() => {
+      enqueueAtOptionsScript(container, MOBILE_STRIP_KEY, 320, 50, () => cancelled);
+    }, 150);
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
+      cancelSchedule();
     };
   }, []);
 
@@ -245,26 +256,35 @@ export function ShareModalNativeBannerAd({ isOpen }: { isOpen: boolean }) {
   useEffect(() => {
     if (!isOpen) return;
 
-    const oldScripts = document.querySelectorAll(
-      `script[src*="${NATIVE_BANNER_KEY}"], script[data-bv-ad="${NATIVE_BANNER_KEY}"]`,
-    );
-    oldScripts.forEach((node) => node.parentNode?.removeChild(node));
-
     const container = containerRef.current;
     if (!container) return;
 
-    container.innerHTML = '';
+    let cancelled = false;
+    let script: HTMLScriptElement | null = null;
 
-    const script = document.createElement('script');
-    script.async = true;
-    script.setAttribute('fetchpriority', 'high');
-    script.setAttribute('data-cfasync', 'false');
-    script.setAttribute('data-bv-ad', NATIVE_BANNER_KEY);
-    script.src = `https://bicea.org/21/${NATIVE_BANNER_KEY}`;
-    container.appendChild(script);
+    const cancelSchedule = scheduleAfterIdle(() => {
+      if (cancelled || !container.isConnected) return;
+
+      const oldScripts = document.querySelectorAll(
+        `script[src*="${NATIVE_BANNER_KEY}"], script[data-bv-ad="${NATIVE_BANNER_KEY}"]`,
+      );
+      oldScripts.forEach((node) => node.parentNode?.removeChild(node));
+
+      container.innerHTML = '';
+
+      script = document.createElement('script');
+      script.async = true;
+      script.setAttribute('fetchpriority', 'high');
+      script.setAttribute('data-cfasync', 'false');
+      script.setAttribute('data-bv-ad', NATIVE_BANNER_KEY);
+      script.src = `https://bicea.org/21/${NATIVE_BANNER_KEY}`;
+      container.appendChild(script);
+    }, 150);
 
     return () => {
-      script.parentNode?.removeChild(script);
+      cancelled = true;
+      cancelSchedule();
+      script?.parentNode?.removeChild(script);
     };
   }, [isOpen]);
 

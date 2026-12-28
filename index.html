@@ -66,7 +66,16 @@
           document.body.appendChild(sb);
         }
         window.requestAnimationFrame(function () {
-          window.setTimeout(loadDeferredThirdParty, 150);
+          if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(
+              function () {
+                window.setTimeout(loadDeferredThirdParty, 150);
+              },
+              { timeout: 600 },
+            );
+          } else {
+            window.setTimeout(loadDeferredThirdParty, 150);
+          }
         });
       })();
     </script>

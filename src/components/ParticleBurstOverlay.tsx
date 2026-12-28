@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 interface Particle {
+  active: boolean;
   x: number;
   y: number;
   vx: number;
@@ -14,6 +15,7 @@ interface Particle {
   shape: 'heart' | 'petal' | 'spark';
 }
 
+const MAX_PARTICLES = 140;
 const BURST_COLORS = ['#f45b84', '#ff9bb5', '#f5d6ba', '#ffd1dc', '#f07152', '#ffffff'];
 
 let globalEmitBurst: ((x: number, y: number, count?: number, celebration?: boolean) => void) | null = null;
@@ -41,7 +43,6 @@ function drawHeart(ctx: CanvasRenderingContext2D, s: number): void {
 
 export function ParticleBurstOverlay() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const particlesRef = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -51,6 +52,21 @@ export function ParticleBurstOverlay() {
     if (!ctx) return;
 
     const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const pool: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      size: 4,
+      rotation: 0,
+      vr: 0,
+      life: 0,
+      maxLife: 40,
+      color: '#f45b84',
+      shape: 'spark',
+    }));
+    let cursor = 0;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -67,7 +83,9 @@ export function ParticleBurstOverlay() {
       if (document.hidden && rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
-        particlesRef.current.length = 0;
+        for (let i = 0; i < MAX_PARTICLES; i += 1) {
+          pool[i].active = false;
+        }
         ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       }
     };
@@ -82,18 +100,16 @@ export function ParticleBurstOverlay() {
       const h = window.innerHeight;
       ctx.clearRect(0, 0, w, h);
 
-      const list = particlesRef.current;
-      for (let i = list.length - 1; i >= 0; i -= 1) {
-        const p = list[i];
+      let anyActive = false;
+      for (let i = 0; i < MAX_PARTICLES; i += 1) {
+        const p = pool[i];
+        if (!p.active) continue;
         p.life += 1;
         if (p.life >= p.maxLife) {
-          const last = list.length - 1;
-          if (i !== last) {
-            list[i] = list[last];
-          }
-          list.pop();
+          p.active = false;
           continue;
         }
+        anyActive = true;
         p.x += p.vx;
         p.y += p.vy;
         p.vy += p.shape === 'spark' ? 0.08 : 0.14;
@@ -121,7 +137,7 @@ export function ParticleBurstOverlay() {
         ctx.restore();
       }
 
-      if (list.length > 0) {
+      if (anyActive) {
         rafRef.current = window.requestAnimationFrame(step);
       } else {
         rafRef.current = null;
@@ -130,31 +146,29 @@ export function ParticleBurstOverlay() {
 
     globalEmitBurst = (x: number, y: number, count = 14, celebration = false) => {
       if (prefersReduced) return;
-      const maxParticles = 140;
-      const available = Math.max(0, maxParticles - particlesRef.current.length);
-      const emitCount = Math.min(count, available);
+      const emitCount = Math.min(count, MAX_PARTICLES);
 
       for (let i = 0; i < emitCount; i += 1) {
+        const p = pool[cursor];
+        cursor = (cursor + 1) % MAX_PARTICLES;
         const angle = Math.random() * Math.PI * 2;
         const speed = celebration ? 2.5 + Math.random() * 7.2 : 1.6 + Math.random() * 4.4;
         const roll = Math.random();
-        const shape: Particle['shape'] = roll < 0.42 ? 'heart' : roll < 0.78 ? 'petal' : 'spark';
-        particlesRef.current.push({
-          x,
-          y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - (celebration ? 4.2 : 1.8),
-          size: celebration ? 5 + Math.random() * 7 : 4 + Math.random() * 5,
-          rotation: Math.random() * Math.PI * 2,
-          vr: (Math.random() - 0.5) * 0.16,
-          life: 0,
-          maxLife: celebration ? 68 + Math.random() * 42 : 34 + Math.random() * 20,
-          color: BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)],
-          shape,
-        });
+        p.active = true;
+        p.x = x;
+        p.y = y;
+        p.vx = Math.cos(angle) * speed;
+        p.vy = Math.sin(angle) * speed - (celebration ? 4.2 : 1.8);
+        p.size = celebration ? 5 + Math.random() * 7 : 4 + Math.random() * 5;
+        p.rotation = Math.random() * Math.PI * 2;
+        p.vr = (Math.random() - 0.5) * 0.16;
+        p.life = 0;
+        p.maxLife = celebration ? 68 + Math.random() * 42 : 34 + Math.random() * 20;
+        p.color = BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)];
+        p.shape = roll < 0.42 ? 'heart' : roll < 0.78 ? 'petal' : 'spark';
       }
 
-      if (rafRef.current === null && particlesRef.current.length > 0) {
+      if (rafRef.current === null) {
         rafRef.current = window.requestAnimationFrame(step);
       }
     };
