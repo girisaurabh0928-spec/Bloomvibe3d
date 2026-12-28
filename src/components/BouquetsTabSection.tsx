@@ -22,6 +22,7 @@ import {
   sanitizeRecipientName,
   type MoodId,
 } from '../data/seasonalHub';
+import { TRANSLATIONS, type LocaleCode } from '../i18n/translations';
 
 const MiniGamesSection = lazy(() =>
   import('./MiniGamesSection').then((m) => ({ default: m.MiniGamesSection })),
@@ -67,6 +68,7 @@ export interface BouquetsTabSectionProps {
   careNoteMessage: string;
   onCareNoteMessageChange: (msg: string) => void;
   autoOpenNote?: boolean;
+  locale?: LocaleCode;
   onSelectMood: (moodId: MoodId) => void;
   paused: boolean;
   opensBump: number;
@@ -94,6 +96,7 @@ export function BouquetsTabSection({
   careNoteMessage,
   onCareNoteMessageChange,
   autoOpenNote = false,
+  locale = 'en',
   onSelectMood,
   paused,
   senderStep,
@@ -113,6 +116,17 @@ export function BouquetsTabSection({
   const [windowStart, setWindowStart] = useState(0);
   const virtualGridRef = useRef<HTMLDivElement | null>(null);
   const activeMood = useMemo(() => getMoodById(activeMoodId), [activeMoodId]);
+  const isHeartTreeHero = activeMood?.sceneVariant === 'heart-tree';
+  const isNoteHero = activeMood?.sceneVariant === 'sorry-orb';
+  const isBouquetHero = !isHeartTreeHero && !isNoteHero;
+
+  const lastBouquetTemplateRef = useRef<BloomTemplate>(
+    isBouquetHero ? heroTemplate : TEMPLATES[0],
+  );
+  if (isBouquetHero) {
+    lastBouquetTemplateRef.current = heroTemplate;
+  }
+  const bouquetHeroTemplate = lastBouquetTemplateRef.current;
 
   const quickShareUrl = useMemo(() => {
     const origin =
@@ -152,6 +166,7 @@ export function BouquetsTabSection({
 
   // Virtual Windowed DOM (Max 6 Cards Mounted): recycle nodes cleanly as user scrolls
   useEffect(() => {
+    if (paused) return undefined;
     let rafId = 0;
 
     const syncWindow = () => {
@@ -183,7 +198,7 @@ export function BouquetsTabSection({
       }
     };
 
-    syncWindow();
+    rafId = window.requestAnimationFrame(syncWindow);
     window.addEventListener('scroll', onScrollOrResize, { passive: true });
     window.addEventListener('resize', onScrollOrResize, { passive: true });
     return () => {
@@ -191,7 +206,7 @@ export function BouquetsTabSection({
       window.removeEventListener('resize', onScrollOrResize);
       window.cancelAnimationFrame(rafId);
     };
-  }, [filteredTemplates.length]);
+  }, [filteredTemplates.length, paused]);
 
   const renderedTemplates = useMemo(
     () => filteredTemplates.slice(windowStart, windowStart + MAX_MOUNTED_CARDS),
@@ -212,59 +227,68 @@ export function BouquetsTabSection({
         data-testid="hero-showcase-section"
         className="contain-layout-paint pb-4 pt-1 sm:pb-5"
       >
-        {activeMood?.sceneVariant === 'heart-tree' ? (
-          <>
-            <BloomingHeartTreeCanvas
-              craftedForName={recipientName.trim() || undefined}
-              paused={paused}
-              onFirstFrameReady={onHeroReady}
-              viewportClassName="h-[52dvh] min-h-[320px] sm:h-[60dvh]"
-            />
-            <ActionDock
-              recipientName={recipientName}
-              onRecipientNameChange={onRecipientNameChange}
-              shareUrl={quickShareUrl}
-              shareTitle={activeMood?.seoTitle ?? 'BloomVibe'}
-              shareText={activeMood?.presetMessage ?? 'send a living 3D moment'}
-              analyticsId={activeMood?.templateId ?? heroTemplate.id}
-              analyticsName={activeMood?.label ?? heroTemplate.name}
-              className="mt-5"
-            />
-          </>
-        ) : activeMood?.sceneVariant === 'sorry-orb' ? (
-          <MidnightCareLetterExperience
-            recipientName={recipientName}
-            onRecipientNameChange={onRecipientNameChange}
-            noteMessage={careNoteMessage}
-            onNoteMessageChange={onCareNoteMessageChange}
-            autoOpenOnLoad={autoOpenNote}
-            paused={paused}
-            onFirstFrameReady={onHeroReady}
-            onTriggerVibe={onTriggerVibe}
-          />
-        ) : (
-          <>
+        <div className="relative">
+          {/* Keep-Alive 3D Bouquet WebGL canvas: stays warm in VRAM with paused rAF when Note / Heart Tree / 2027 is active */}
+          <div
+            aria-hidden={!isBouquetHero}
+            className={
+              isBouquetHero
+                ? 'visible relative z-10 translate-y-0 opacity-100 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]'
+                : 'pointer-events-none invisible absolute inset-x-0 top-0 -z-10 translate-y-1.5 opacity-0 transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]'
+            }
+          >
             <Bouquet3DViewport
-              template={heroTemplate}
+              template={bouquetHeroTemplate}
               showControls
               showDedication={false}
-              craftedForName={recipientName.trim() || undefined}
+              craftedForName={isBouquetHero ? recipientName.trim() || undefined : undefined}
               initialElapsed={0}
-              paused={paused}
+              paused={paused || !isBouquetHero}
               onFirstFrameReady={onHeroReady}
               viewportClassName="h-[52dvh] min-h-[320px] sm:h-[60dvh]"
             />
-            <ActionDock
-              recipientName={recipientName}
-              onRecipientNameChange={onRecipientNameChange}
-              shareUrl={quickShareUrl}
-              shareTitle={activeMood?.seoTitle ?? 'BloomVibe'}
-              shareText={activeMood?.presetMessage ?? 'send a living 3D moment'}
-              analyticsId={activeMood?.templateId ?? heroTemplate.id}
-              analyticsName={activeMood?.label ?? heroTemplate.name}
-              className="mt-5"
-            />
-          </>
+          </div>
+
+          {isHeartTreeHero && (
+            <div className="animate-tab-enter relative z-20">
+              <BloomingHeartTreeCanvas
+                craftedForName={recipientName.trim() || undefined}
+                paused={paused}
+                onFirstFrameReady={onHeroReady}
+                viewportClassName="h-[52dvh] min-h-[320px] sm:h-[60dvh]"
+              />
+            </div>
+          )}
+
+          {isNoteHero && (
+            <div className="animate-tab-enter relative z-20">
+              <MidnightCareLetterExperience
+                recipientName={recipientName}
+                onRecipientNameChange={onRecipientNameChange}
+                noteMessage={careNoteMessage}
+                onNoteMessageChange={onCareNoteMessageChange}
+                autoOpenOnLoad={autoOpenNote}
+                locale={locale}
+                paused={paused}
+                onFirstFrameReady={onHeroReady}
+                onTriggerVibe={onTriggerVibe}
+              />
+            </div>
+          )}
+        </div>
+
+        {!isNoteHero && (
+          <ActionDock
+            recipientName={recipientName}
+            onRecipientNameChange={onRecipientNameChange}
+            shareUrl={quickShareUrl}
+            shareTitle={activeMood?.seoTitle ?? 'BloomVibe'}
+            shareText={activeMood?.presetMessage ?? 'send a living 3D moment'}
+            analyticsId={activeMood?.templateId ?? heroTemplate.id}
+            analyticsName={activeMood?.label ?? heroTemplate.name}
+            locale={locale}
+            className="mt-5"
+          />
         )}
 
         {/* Quiet simple wish/mood selector row */}
@@ -292,7 +316,7 @@ export function BouquetsTabSection({
                     : 'bv-btn-outline'
                 }`}
               >
-                {mood.label}
+                {TRANSLATIONS[locale].moods[mood.id]}
               </button>
             );
           })}

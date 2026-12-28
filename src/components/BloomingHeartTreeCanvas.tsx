@@ -89,6 +89,7 @@ export function BloomingHeartTreeCanvas({
   return (
     <div
       ref={rootRef}
+      dir="ltr"
       data-testid="heart-tree-viewport"
       data-paused={String(paused || !inView)}
       style={glowStyle}

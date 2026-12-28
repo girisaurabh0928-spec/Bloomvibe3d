@@ -12,19 +12,19 @@ export const CARE_NOTE_PRESETS: readonly CareNotePreset[] = [
     id: 'deep-care',
     label: 'Deep Care',
     message:
-      "just a quiet reminder that i'm always in your corner. take a deep breath—you're doing better than you think.",
+      "Just a quiet reminder that you don't have to carry the weight of the world alone. You mean more to me than words could ever hold—take a deep breath, I'm always in your corner.",
   },
   {
     id: 'apology',
     label: 'Apology / Mending',
     message:
-      "i messed up, and i hate that things feel distant between us. you mean way too much to me—let's talk whenever you're ready.",
+      "I messed up, and I hate that things feel distant between us. You mean way too much to me—whenever you're ready, I'm here to listen with an open heart.",
   },
   {
     id: 'late-night',
     label: 'Late-Night Thought',
     message:
-      "it's late and i was thinking about you. hope your heart feels light tonight.",
+      "It's late, the room is quiet, and I couldn't stop thinking about you. I hope your mind feels softer tonight and you know how deeply you're loved.",
   },
 ];
 

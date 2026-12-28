@@ -52,6 +52,9 @@ export function Bouquet3DViewport({
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [inView, setInView] = useState(true);
+  const isPausedNow = paused || !inView;
+  const isPausedRef = useRef(isPausedNow);
+  isPausedRef.current = isPausedNow;
   const [phase, setPhase] = useState<'stems' | 'petals' | 'sway'>(
     initialElapsed < 2 ? 'stems' : initialElapsed < 4.5 ? 'petals' : 'sway',
   );
@@ -96,7 +99,7 @@ export function Bouquet3DViewport({
               showButterflies: true,
               compact,
               initialElapsed,
-              paused,
+              paused: isPausedRef.current,
               onPhaseChange: (p) => {
                 setPhase(p);
                 onPhaseRef.current?.(p);
@@ -114,6 +117,7 @@ export function Bouquet3DViewport({
               return;
             }
             controllerRef.current = ctrl;
+            ctrl.setPaused(isPausedRef.current);
             setVessel(Number(template.id) % 2 === 0 ? 'crystal' : 'silk');
             setButterflies(true);
           } catch {

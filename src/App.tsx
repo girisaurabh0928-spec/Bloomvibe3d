@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { TEMPLATES, getTemplateById } from './data/templates';
 import type { BloomTemplate, CategoryId, SharePayload } from './types';
@@ -12,7 +12,7 @@ import {
 } from './utils/newYearCodeGenerator';
 import { NEW_YEAR_PRESETS, parseNewYearPresetIndex } from './data/newYear2027';
 import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
-import { RunningBoyPreloader } from './components/RunningBoyPreloader';
+import { EditorialPreloader } from './components/EditorialPreloader';
 import { MobileBottomAdStrip } from './components/AdsterraUnits';
 import { LiveVisitorBadge } from './components/LiveVisitorBadge';
 import {
@@ -25,7 +25,6 @@ import {
 } from './utils/security';
 import { DEFAULT_CARE_NOTE_MESSAGE } from './data/careNote';
 import {
-  DEFAULT_HOME_SEO,
   NEW_YEAR_ROUTE,
   getMoodById,
   getMoodByPathname,
@@ -35,6 +34,17 @@ import {
   type MoodId,
 } from './data/seasonalHub';
 import { applyRouteSeo } from './utils/seo';
+import {
+  ABOUT_ROUTE,
+  TRANSLATIONS,
+  buildLocalizedPath,
+  detectBrowserLocale,
+  detectLocaleFromPathname,
+  isAboutRoute,
+  type LocaleCode,
+} from './i18n/translations';
+import { EditorialFaqSection } from './components/EditorialFaqSection';
+import { AboutFounderSection } from './components/AboutFounderSection';
 
 const ParticleBurstOverlay = lazy(() =>
   import('./components/ParticleBurstOverlay').then((m) => ({ default: m.ParticleBurstOverlay })),
@@ -81,6 +91,12 @@ const NewYear2027Scene = lazy(() =>
 
 export default function App() {
   const [query, setQuery] = useState('');
+  const [locale, setLocale] = useState<LocaleCode>(() =>
+    typeof window !== 'undefined' ? detectBrowserLocale() : 'en',
+  );
+  const [isAboutActive, setIsAboutActive] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isAboutRoute(window.location.pathname) : false,
+  );
   const [activeMoodId, setActiveMoodId] = useState<MoodId | null>(() =>
     typeof window !== 'undefined' ? getMoodByPathname(window.location.pathname)?.id ?? null : null,
   );
@@ -89,10 +105,14 @@ export default function App() {
       ? sanitizeRecipientName(new URLSearchParams(window.location.search).get('to'))
       : '',
   );
+  const hasCustomCareNoteRef = useRef(
+    typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('note')),
+  );
   const [careNoteMessage, setCareNoteMessage] = useState(() => {
     if (typeof window === 'undefined') return DEFAULT_CARE_NOTE_MESSAGE;
     const incoming = sanitizeCareNote(new URLSearchParams(window.location.search).get('note'));
-    return incoming || DEFAULT_CARE_NOTE_MESSAGE;
+    if (incoming) return incoming;
+    return TRANSLATIONS[detectBrowserLocale()].careLetter.defaultMessage;
   });
   const [autoOpenNote, setAutoOpenNote] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -140,8 +160,11 @@ export default function App() {
     codeTemplate || shareTemplate || giftState || showInquiry || showNewYearFullReveal,
   );
   const isNewYearInlineActive =
-    activeTheme === 'newyear2027' && !showNewYearFullReveal && !giftState?.isNewYearReveal;
-  const isBouquetsActive = activeTheme === 'bouquets';
+    !isAboutActive &&
+    activeTheme === 'newyear2027' &&
+    !showNewYearFullReveal &&
+    !giftState?.isNewYearReveal;
+  const isBouquetsActive = !isAboutActive && activeTheme === 'bouquets';
 
   // Signal shared background 3D grid canvas to auto-pause while any modal is open
   useEffect(() => {
@@ -212,44 +235,93 @@ export default function App() {
     };
   }, []);
 
-  // Sync SEO meta tags and browser history when mood or theme changes
-  useEffect(() => {
+  // Sync SEO meta tags, html lang/dir, hreflang links, and JSON-LD schemas
+  useLayoutEffect(() => {
+    const locCopy = TRANSLATIONS[locale];
+    if (isAboutActive) {
+      applyRouteSeo({
+        title: locCopy.seo.aboutTitle,
+        description: locCopy.seo.aboutDescription,
+        route: ABOUT_ROUTE,
+        locale,
+      });
+      return;
+    }
     if (activeTheme === 'newyear2027') {
       applyRouteSeo({
-        title: '2027 — waterfront fireworks & wish link | bloomvibe3d',
+        title:
+          locale === 'en'
+            ? '2027 — waterfront fireworks & wish link | bloomvibe3d'
+            : locCopy.seo.homeTitle,
         description:
-          'sleek interactive waterfront fireworks and 2027 wish links. minimal, personalized, zero signup.',
+          locale === 'en'
+            ? 'sleek interactive waterfront fireworks and 2027 wish links. minimal, personalized, zero signup.'
+            : locCopy.seo.homeDescription,
         route: NEW_YEAR_ROUTE,
+        locale,
       });
       return;
     }
     if (activeMood) {
       applyRouteSeo({
-        title: activeMood.seoTitle,
-        description: activeMood.seoDescription,
+        title: locale === 'en' ? activeMood.seoTitle : locCopy.seo.homeTitle,
+        description: locale === 'en' ? activeMood.seoDescription : locCopy.seo.homeDescription,
         route: activeMood.route,
+        locale,
       });
       return;
     }
-    applyRouteSeo(DEFAULT_HOME_SEO);
-  }, [activeTheme, activeMood]);
+    applyRouteSeo({
+      title: locCopy.seo.homeTitle,
+      description: locCopy.seo.homeDescription,
+      route: '/',
+      locale,
+    });
+  }, [activeTheme, activeMood, locale, isAboutActive]);
 
-  // Listen to browser Back/Forward across clean evergreen mood routes & /new-year-2027
+  // Scroll smoothly to top when opening the dedicated /about view
   useEffect(() => {
+    if (!isAboutActive || typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [isAboutActive]);
+
+  // Listen to browser Back/Forward across clean evergreen mood routes, locales, /about & /new-year-2027,
+  // and respond to browser languagechange events safely without URL redirects
+  useEffect(() => {
+    const syncLocaleAndNote = (nextLoc: LocaleCode) => {
+      setLocale(nextLoc);
+      if (!hasCustomCareNoteRef.current) {
+        setCareNoteMessage(TRANSLATIONS[nextLoc].careLetter.defaultMessage);
+      }
+    };
     const onPopState = () => {
-      if (isNewYearRoute(window.location.pathname)) {
+      const path = window.location.pathname;
+      syncLocaleAndNote(detectBrowserLocale({ pathname: path }));
+      if (isAboutRoute(path)) {
+        setIsAboutActive(true);
+        return;
+      }
+      setIsAboutActive(false);
+      if (isNewYearRoute(path)) {
         setActiveTheme('newyear2027');
         return;
       }
-      const mood = getMoodByPathname(window.location.pathname);
+      const mood = getMoodByPathname(path);
       setActiveMoodId(mood?.id ?? null);
       if (mood) {
         setActiveCategory(mood.categoryId);
         setActiveTheme('bouquets');
       }
     };
+    const onLanguageChange = () => {
+      syncLocaleAndNote(detectBrowserLocale({ pathname: window.location.pathname }));
+    };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('languagechange', onLanguageChange);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('languagechange', onLanguageChange);
+    };
   }, []);
 
   // Zero-backend deep-link detection (?theme=newyear2027 OR ?t=...&gift=1...) with strict XSS/length/phishing sanitization
@@ -258,14 +330,19 @@ export default function App() {
     const routeMood = getMoodByPathname(window.location.pathname);
     const routeTemplate = (routeMood && getTemplateById(routeMood.templateId)) || TEMPLATES[0];
 
-    // Direct shared Digital Care Letter link (?note=...&to=...) opens Note tab & auto-unfolds after 1.2s
+    // Direct shared Digital Care Letter link (/sorry-3d-rose, ?note=..., or /sorry-3d-rose?to=...) opens Note tab directly & auto-unfolds
     const incomingNote = sanitizeCareNote(urlParams.get('note'));
-    if (incomingNote) {
+    const hasExplicitTemplateParam = Boolean(urlParams.get('t') || urlParams.get('gift'));
+    const safeThemeCheck = sanitizeThemeParam(urlParams.get('theme'));
+    if (
+      incomingNote ||
+      (routeMood?.id === 'sorry' && !hasExplicitTemplateParam && safeThemeCheck !== 'newyear2027')
+    ) {
       const noteTo = sanitizeRecipientName(urlParams.get('to'));
       setActiveTheme('bouquets');
       setActiveMoodId('sorry');
       setActiveCategory('cute-apology');
-      setCareNoteMessage(incomingNote);
+      if (incomingNote) setCareNoteMessage(incomingNote);
       if (noteTo) setRecipientName(noteTo);
       setAutoOpenNote(true);
       setReceiverStep(1);
@@ -369,16 +446,39 @@ export default function App() {
     setRecipientName(sanitizeRecipientInput(rawName));
   }, []);
 
+  const handleCareNoteChange = useCallback((nextNote: string) => {
+    hasCustomCareNoteRef.current = true;
+    setCareNoteMessage(nextNote);
+  }, []);
+
   const handleSelectMood = useCallback((moodId: MoodId) => {
     const mood = getMoodById(moodId);
     if (!mood) return;
+    setIsAboutActive(false);
     setActiveTheme('bouquets');
     setShowNewYearFullReveal(false);
     setActiveMoodId(mood.id);
     setActiveCategory(mood.categoryId);
     setQuery('');
-    if (typeof window !== 'undefined' && window.location.pathname !== mood.route) {
-      window.history.pushState({}, '', mood.route);
+    if (typeof window !== 'undefined') {
+      const pathLocale = detectLocaleFromPathname(window.location.pathname);
+      const targetPath = buildLocalizedPath(mood.route, pathLocale);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', `${targetPath}${window.location.search}`);
+      }
+    }
+  }, []);
+
+  const handleNavigateAbout = useCallback((e?: React.MouseEvent<HTMLElement>) => {
+    e?.preventDefault();
+    setIsAboutActive(true);
+    if (typeof window !== 'undefined') {
+      const pathLocale = detectLocaleFromPathname(window.location.pathname);
+      const targetPath = buildLocalizedPath(ABOUT_ROUTE, pathLocale);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, []);
 
@@ -501,17 +601,24 @@ export default function App() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const isNightTheme =
-    activeTheme === 'newyear2027' || (activeTheme === 'bouquets' && activeMoodId === 'sorry');
+  const isWineTheme = !isAboutActive && activeTheme === 'bouquets' && activeMoodId === 'sorry';
+  const isNightTheme = !isAboutActive && activeTheme === 'newyear2027';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof document === 'undefined') return;
-    document.documentElement.dataset.theme = isNightTheme ? 'night' : 'day';
+    document.documentElement.dataset.theme = isWineTheme
+      ? 'wine'
+      : isNightTheme
+        ? 'night'
+        : 'day';
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
-      themeMeta.setAttribute('content', isNightTheme ? '#09090B' : '#FAF7F2');
+      themeMeta.setAttribute(
+        'content',
+        isWineTheme ? '#14060D' : isNightTheme ? '#09090B' : '#FAF7F2',
+      );
     }
-  }, [isNightTheme]);
+  }, [isWineTheme, isNightTheme]);
 
   return (
     <div className="bv-bg min-h-[100dvh] overflow-x-hidden">
@@ -534,8 +641,8 @@ export default function App() {
             BloomVibe
           </a>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <LiveVisitorBadge opensBump={opensBump} />
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <LiveVisitorBadge opensBump={opensBump} locale={locale} />
             <button
               type="button"
               onClick={handleToggleSound}
@@ -561,6 +668,7 @@ export default function App() {
               type="button"
               role="tab"
               aria-selected={
+                !isAboutActive &&
                 activeTheme === 'bouquets' &&
                 activeMoodId !== 'birthday' &&
                 activeMoodId !== 'sorry'
@@ -568,15 +676,20 @@ export default function App() {
               data-testid="switch-bouquets-pill"
               onClick={(e) => {
                 triggerVibe(e, 1.0);
+                setIsAboutActive(false);
                 setActiveTheme('bouquets');
                 setActiveMoodId('love');
                 setActiveCategory('i-love-you');
                 setShowNewYearFullReveal(false);
-                if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-                  window.history.pushState({}, '', '/');
+                const pathLocale =
+                  typeof window !== 'undefined' ? detectLocaleFromPathname(window.location.pathname) : 'en';
+                const targetPath = buildLocalizedPath('/', pathLocale);
+                if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+                  window.history.pushState({}, '', `${targetPath}${window.location.search}`);
                 }
               }}
               className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] sm:px-4 sm:text-[13px] ${
+                !isAboutActive &&
                 activeTheme === 'bouquets' &&
                 activeMoodId !== 'birthday' &&
                 activeMoodId !== 'sorry'
@@ -584,71 +697,82 @@ export default function App() {
                   : 'bv-ink-secondary hover:opacity-90'
               }`}
             >
-              Bouquet
+              {TRANSLATIONS[locale].tabs.bouquet}
             </button>
 
             <button
               type="button"
               role="tab"
-              aria-selected={activeTheme === 'bouquets' && activeMoodId === 'birthday'}
+              aria-selected={!isAboutActive && activeTheme === 'bouquets' && activeMoodId === 'birthday'}
               data-testid="switch-heart-tree-pill"
               onClick={(e) => {
                 triggerVibe(e, 1.05);
                 handleSelectMood('birthday');
               }}
               className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] sm:px-4 sm:text-[13px] ${
-                activeTheme === 'bouquets' && activeMoodId === 'birthday'
+                !isAboutActive && activeTheme === 'bouquets' && activeMoodId === 'birthday'
                   ? 'bv-btn-primary'
                   : 'bv-ink-secondary hover:opacity-90'
               }`}
             >
-              Heart Tree
+              {TRANSLATIONS[locale].tabs.heartTree}
             </button>
 
             <button
               type="button"
               role="tab"
-              aria-selected={activeTheme === 'newyear2027'}
+              aria-selected={!isAboutActive && activeTheme === 'newyear2027'}
               data-testid="switch-newyear-pill"
               onClick={(e) => {
                 triggerVibe(e, 1.08);
+                setIsAboutActive(false);
                 setActiveTheme('newyear2027');
                 setShowNewYearFullReveal(false);
-                if (typeof window !== 'undefined' && window.location.pathname !== NEW_YEAR_ROUTE) {
-                  window.history.pushState({}, '', NEW_YEAR_ROUTE);
+                const pathLocale =
+                  typeof window !== 'undefined' ? detectLocaleFromPathname(window.location.pathname) : 'en';
+                const targetPath = buildLocalizedPath(NEW_YEAR_ROUTE, pathLocale);
+                if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+                  window.history.pushState({}, '', `${targetPath}${window.location.search}`);
                 }
               }}
               className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] sm:px-4 sm:text-[13px] ${
-                activeTheme === 'newyear2027'
+                !isAboutActive && activeTheme === 'newyear2027'
                   ? 'bv-btn-primary'
                   : 'bv-ink-secondary hover:opacity-90'
               }`}
             >
-              2027
+              {TRANSLATIONS[locale].tabs.newYear2027}
             </button>
 
             <button
               type="button"
               role="tab"
-              aria-selected={activeTheme === 'bouquets' && activeMoodId === 'sorry'}
+              aria-selected={!isAboutActive && activeTheme === 'bouquets' && activeMoodId === 'sorry'}
               data-testid="switch-midnight-pill"
               onClick={(e) => {
                 triggerVibe(e, 0.96);
                 handleSelectMood('sorry');
               }}
               className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] sm:px-4 sm:text-[13px] ${
-                activeTheme === 'bouquets' && activeMoodId === 'sorry'
+                !isAboutActive && activeTheme === 'bouquets' && activeMoodId === 'sorry'
                   ? 'bv-btn-primary'
                   : 'bv-ink-secondary hover:opacity-90'
               }`}
             >
-              Note
+              {TRANSLATIONS[locale].tabs.note}
             </button>
           </div>
         </div>
 
         {(isNewYearInlineActive || secondaryTabReady) && (
-          <div className={isNewYearInlineActive ? 'block' : 'hidden'} aria-hidden={!isNewYearInlineActive}>
+          <div
+            className={
+              isNewYearInlineActive
+                ? 'visible relative z-10 h-auto translate-y-0 opacity-100 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]'
+                : 'pointer-events-none invisible relative h-0 translate-y-1 overflow-hidden opacity-0'
+            }
+            aria-hidden={!isNewYearInlineActive}
+          >
             <Suspense
               fallback={
                 <div className="bv-surface bv-ink-secondary flex h-[52dvh] min-h-[300px] items-center justify-center rounded-[20px] border text-xs font-medium tracking-[0.12em] uppercase min-[769px]:h-[64dvh]">
@@ -661,6 +785,7 @@ export default function App() {
                 customWish={newYearCustomWish}
                 recipientName={recipientName}
                 onRecipientNameChange={handleRecipientNameChange}
+                locale={locale}
                 paused={!isNewYearInlineActive || anyModalOpen}
                 onPresetChange={(idx) => {
                   setNewYearCustomWish('');
@@ -692,7 +817,14 @@ export default function App() {
         )}
 
         {(isBouquetsActive || secondaryTabReady) && (
-          <div className={isBouquetsActive ? 'block' : 'hidden'} aria-hidden={!isBouquetsActive}>
+          <div
+            className={
+              isBouquetsActive
+                ? 'visible relative z-10 h-auto translate-y-0 opacity-100 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]'
+                : 'pointer-events-none invisible relative h-0 translate-y-1 overflow-hidden opacity-0'
+            }
+            aria-hidden={!isBouquetsActive}
+          >
             <Suspense
               fallback={
                 <div className="bv-surface bv-ink-secondary flex h-[52dvh] min-h-[320px] items-center justify-center rounded-[20px] border text-xs font-medium tracking-[0.12em] uppercase sm:h-[60dvh]">
@@ -710,8 +842,9 @@ export default function App() {
                 recipientName={recipientName}
                 onRecipientNameChange={handleRecipientNameChange}
                 careNoteMessage={careNoteMessage}
-                onCareNoteMessageChange={setCareNoteMessage}
+                onCareNoteMessageChange={handleCareNoteChange}
                 autoOpenNote={autoOpenNote}
+                locale={locale}
                 onSelectMood={handleSelectMood}
                 paused={anyModalOpen || !isBouquetsActive}
                 opensBump={opensBump}
@@ -729,22 +862,62 @@ export default function App() {
             </Suspense>
           </div>
         )}
+
+        {/* Dedicated /about view (Founder card rendered ONLY on /about routes) */}
+        {isAboutActive && (
+          <div className="animate-tab-enter pb-8 pt-2">
+            <AboutFounderSection
+              locale={locale}
+              isAboutActive
+              onExploreStudio={() => {
+                setIsAboutActive(false);
+                const pathLocale =
+                  typeof window !== 'undefined' ? detectLocaleFromPathname(window.location.pathname) : 'en';
+                const targetPath = buildLocalizedPath('/', pathLocale);
+                if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+                  window.history.pushState({}, '', `${targetPath}${window.location.search}`);
+                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </div>
+        )}
+
+        {/* Editorial FAQ section below active 3D scenes & ad slots */}
+        {!isAboutActive && <EditorialFaqSection locale={locale} />}
       </main>
 
       {/* Quiet auto-matching editorial footer */}
       <footer className="section-perf-contain bv-bg bv-border border-t pb-20">
         <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-4 py-10 text-center sm:px-6">
-          <button
-            type="button"
-            data-testid="footer-dfy-cta-btn"
-            onClick={(e) => {
-              triggerVibe(e, 1.05);
-              setShowInquiry(true);
-            }}
-            className="bv-ink-secondary text-xs font-medium underline decoration-current/30 underline-offset-4 transition hover:opacity-100"
-          >
-            Want a custom interactive site? Inquire ($39 / ₹2,999)
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <button
+              type="button"
+              data-testid="footer-dfy-cta-btn"
+              onClick={(e) => {
+                triggerVibe(e, 1.05);
+                setShowInquiry(true);
+              }}
+              className="bv-ink-secondary text-xs font-medium underline decoration-current/30 underline-offset-4 transition hover:opacity-100"
+            >
+              {TRANSLATIONS[locale].footer.inquire}
+            </button>
+
+            <a
+              href={buildLocalizedPath(
+                ABOUT_ROUTE,
+                typeof window !== 'undefined' ? detectLocaleFromPathname(window.location.pathname) : 'en',
+              )}
+              data-testid="footer-about-link"
+              onClick={(e) => {
+                triggerVibe(e, 1.02);
+                handleNavigateAbout(e);
+              }}
+              className="bv-ink-secondary text-xs font-medium underline decoration-current/30 underline-offset-4 transition hover:opacity-100"
+            >
+              {TRANSLATIONS[locale].footer.aboutFounder}
+            </a>
+          </div>
 
           <p className="bv-ink-muted text-[11px]">
             BloomVibe · © {new Date().getFullYear()}
@@ -839,6 +1012,7 @@ export default function App() {
             customWish={newYearCustomWish}
             recipientName={recipientName}
             onRecipientNameChange={handleRecipientNameChange}
+            locale={locale}
             isReceiverLink={isNewYearReceiverLink}
             onSendBackBouquet={() => {
               setShowNewYearFullReveal(false);
@@ -872,12 +1046,7 @@ export default function App() {
       />
 
       {showGlobalPreloader && (
-        <RunningBoyPreloader
-          contained={false}
-          label="DELIVERING YOUR 3D SURPRISE... 🌹"
-          durationMs={1400}
-          onComplete={() => setShowGlobalPreloader(false)}
-        />
+        <EditorialPreloader onComplete={() => setShowGlobalPreloader(false)} />
       )}
     </div>
   );

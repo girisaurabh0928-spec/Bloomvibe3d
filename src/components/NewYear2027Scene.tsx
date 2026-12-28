@@ -35,12 +35,14 @@ import {
   sanitizeRecipientInput,
   sanitizeRecipientName,
 } from '../data/seasonalHub';
+import { TRANSLATIONS, type LocaleCode } from '../i18n/translations';
 
 interface NewYear2027SceneProps {
   initialPresetIndex?: number;
   customWish?: string;
   recipientName?: string;
   onRecipientNameChange?: (name: string) => void;
+  locale?: LocaleCode;
   isReceiverLink?: boolean;
   onSendBackBouquet?: () => void;
   paused?: boolean;
@@ -56,6 +58,7 @@ export function NewYear2027Scene({
   customWish,
   recipientName: externalRecipientName,
   onRecipientNameChange,
+  locale = 'en',
   isReceiverLink = false,
   onSendBackBouquet,
   paused = false,
@@ -107,7 +110,8 @@ export function NewYear2027Scene({
     onRecipientNameChange?.(clean);
   };
 
-  const activeMessage = wishOverride || NEW_YEAR_PRESETS[presetIdx] || NEW_YEAR_PRESETS[0];
+  const nyCopy = TRANSLATIONS[locale].newYear;
+  const activeMessage = wishOverride || nyCopy.presets[presetIdx] || nyCopy.presets[0] || NEW_YEAR_PRESETS[0];
 
   const shareUrl = useMemo(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://bloomvibe3d.app';
@@ -375,7 +379,7 @@ export function NewYear2027Scene({
                   }}
                   className="btn-send-back-glow pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-xs font-bold transition hover:brightness-105"
                 >
-                  <span>🌹 Send a Free 3D Bouquet Back</span>
+                  <span>{nyCopy.sendBackBouquet}</span>
                 </button>
               )}
 
@@ -387,7 +391,7 @@ export function NewYear2027Scene({
                 className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#FFE599]/40 bg-[#FFE599]/14 px-5 text-xs font-semibold text-[#FFF6DA] backdrop-blur-xl transition hover:bg-[#FFE599]/22"
               >
                 <Sparkles className="h-3.5 w-3.5 text-[#FFE599]" />
-                <span>Launch Finale</span>
+                <span>{nyCopy.launchFinale}</span>
               </button>
 
               <button
@@ -400,7 +404,7 @@ export function NewYear2027Scene({
                 className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-white/[0.18] bg-[#040812]/65 px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
               >
                 <Share2 className="h-3.5 w-3.5" />
-                <span>{copied ? 'Link Copied!' : 'Send Back 2027'}</span>
+                <span>{copied ? nyCopy.linkCopied : nyCopy.sendBack2027}</span>
               </button>
             </div>
 
@@ -434,10 +438,11 @@ export function NewYear2027Scene({
           recipientName={externalRecipientName !== undefined ? externalRecipientName : localRecipientName}
           onRecipientNameChange={handleRecipientChange}
           shareUrl={shareUrl}
-          shareTitle="Happy New Year 2027"
+          shareTitle={nyCopy.shareTitle}
           shareText={activeMessage}
           analyticsId="newyear2027"
           analyticsName="New Year 2027"
+          locale={locale}
           className="order-2 mt-4"
         />
       )}
@@ -456,7 +461,7 @@ export function NewYear2027Scene({
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="font-editorial-italic bv-ink text-2xl font-normal tracking-[-0.01em] sm:text-3xl">
-                Choose a wish
+                {nyCopy.chooseWishHeading}
               </h2>
             </div>
             <p className="bv-ink-muted truncate font-mono-code text-[11px]">
@@ -465,21 +470,21 @@ export function NewYear2027Scene({
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {NEW_YEAR_PRESETS.map((msg, idx) => {
+            {nyCopy.presets.map((msg, idx) => {
               const selected = idx === presetIdx;
               return (
                 <button
-                  key={msg}
+                  key={`${locale}-${idx}`}
                   type="button"
                   data-testid={`newyear-preset-${idx}`}
                   onClick={() => handleSelectPreset(idx)}
-                  className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition sm:text-sm ${
+                  className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3.5 py-2.5 text-start text-xs transition sm:text-sm ${
                     selected
                       ? 'bv-btn-primary border-transparent'
                       : 'bv-surface-subtle bv-ink-secondary hover:opacity-95'
                   }`}
                 >
-                  <span className="pr-3 font-normal">{msg}</span>
+                  <span className="pe-3 font-normal">{msg}</span>
                   <span
                     className={`h-1.5 w-1.5 shrink-0 rounded-full transition ${
                       selected ? 'bg-current' : 'bg-current opacity-30'
@@ -504,7 +509,7 @@ export function NewYear2027Scene({
               className="btn-vibe bv-btn-outline flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-4 text-xs font-medium"
             >
               <Code2 className="h-3.5 w-3.5" />
-              <span>See Code</span>
+              <span>{nyCopy.seeCode}</span>
             </button>
 
             <button
@@ -514,7 +519,7 @@ export function NewYear2027Scene({
               className="btn-vibe bv-btn-outline flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-4 text-xs font-medium"
             >
               <Eye className="h-3.5 w-3.5" />
-              <span>Preview Gift Box</span>
+              <span>{nyCopy.previewGiftBox}</span>
             </button>
           </div>
         </div>

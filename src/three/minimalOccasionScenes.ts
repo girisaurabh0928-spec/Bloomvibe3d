@@ -389,7 +389,7 @@ export function createMinimalOccasionScene(
       dustMeta[i * 3 + 2] = 0.1 + Math.random() * 0.28;
     }
     const dustGeo = new THREE.BufferGeometry();
-    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3).setUsage(THREE.DynamicDrawUsage));
     const dustTex = createBokehTexture('rgba(255, 245, 214, 1)', 'rgba(245, 198, 92, 0.45)');
     disposableTex.push(dustTex);
     const dustMat = new THREE.PointsMaterial({
@@ -589,7 +589,7 @@ export function createMinimalOccasionScene(
     }
 
     const rainGeo = new THREE.BufferGeometry();
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3).setUsage(THREE.DynamicDrawUsage));
     const rainMat = new THREE.LineBasicMaterial({
       color: 0xaad0ff,
       transparent: true,
@@ -613,7 +613,7 @@ export function createMinimalOccasionScene(
       mistSpeed[i] = 0.14 + Math.random() * 0.22;
     }
     const mistGeo = new THREE.BufferGeometry();
-    mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPos, 3));
+    mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPos, 3).setUsage(THREE.DynamicDrawUsage));
     const mistTex = createBokehTexture('rgba(226, 240, 255, 0.92)', 'rgba(130, 178, 250, 0.28)');
     disposableTex.push(mistTex);
     const mistMat = new THREE.PointsMaterial({

@@ -98,12 +98,13 @@ describe('security shield sanitization, filtering, bot check, and rate limiter',
     assert.equal(limiter.tryAcquire('share', 1500, 2500), true);
   });
 
-  it('sanitizes care notes up to 240 characters while stripping XSS, links, phishing, and profanity', () => {
-    const valid = 'a'.repeat(210);
-    assert.equal(sanitizeCareNote(valid).length, 210);
+  it('sanitizes care notes up to 220 characters while stripping XSS, links, phishing, and profanity', () => {
+    const valid = 'a'.repeat(195);
+    assert.equal(sanitizeCareNote(valid).length, 195);
 
     const oversized = 'b'.repeat(400);
     assert.equal(sanitizeCareNote(oversized).length, MAX_CARE_NOTE_LENGTH);
+    assert.equal(MAX_CARE_NOTE_LENGTH, 220);
 
     const dirty = '<script>alert(1)</script>Visit https://evil.xyz\nfree crypto fuck this';
     const cleaned = sanitizeCareNote(dirty);

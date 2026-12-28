@@ -1,7 +1,7 @@
 /**
  * Dynamic Hardware-Aware & Live-FPS Adaptive Performance Scaling controller.
  *
- * - High-end devices (>4 cores & >4GB RAM): crisp DPR (1.5–1.75) with 100% particle density.
+ * - High-end devices (>4 cores & >4GB RAM): crisp DPR (1.5; 1.35 in scroll motion) with 100% particle density.
  * - Budget/low-RAM devices (<=4 cores or <=4GB RAM) or sustained live FPS drops (<48 FPS):
  *   scales WebGL/2D pixelRatio to 1.15 (1.1 in scroll motion) and caps particles to 65% (0.65).
  */
@@ -48,7 +48,7 @@ export function computeTargetDpr(
   if (tier === 'budget') {
     return Math.min(safeDpr, inMotion ? 1.1 : 1.15);
   }
-  return Math.min(safeDpr, inMotion ? 1.45 : 1.75);
+  return Math.min(safeDpr, inMotion ? 1.35 : 1.5);
 }
 
 export function computeParticleFactor(tier: PerformanceTier): number {

@@ -702,7 +702,7 @@ class SharedBouquetRenderer {
     }
 
     const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
     pGeo.setAttribute('color', new THREE.BufferAttribute(pColor, 3));
     const pMat = new THREE.PointsMaterial({
       size: 0.17,

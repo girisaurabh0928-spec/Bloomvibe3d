@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { adaptiveDpi } from '../three/adaptiveDpi';
 
 interface Particle {
   active: boolean;
@@ -69,7 +70,7 @@ export function ParticleBurstOverlay() {
     let cursor = 0;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = adaptiveDpi.getTargetDpr(false);
       const w = window.innerWidth;
       const h = window.innerHeight;
       canvas.width = Math.floor(w * dpr);
@@ -78,6 +79,9 @@ export function ParticleBurstOverlay() {
     };
     resize();
     window.addEventListener('resize', resize, { passive: true });
+    const unsubAdaptive = adaptiveDpi.subscribe((inMotion) => {
+      if (!inMotion) resize();
+    });
 
     const onVisibility = () => {
       if (document.hidden && rafRef.current !== null) {
@@ -146,7 +150,8 @@ export function ParticleBurstOverlay() {
 
     globalEmitBurst = (x: number, y: number, count = 14, celebration = false) => {
       if (prefersReduced) return;
-      const emitCount = Math.min(count, MAX_PARTICLES);
+      const scaledCount = Math.max(4, Math.round(count * adaptiveDpi.getParticleFactor()));
+      const emitCount = Math.min(scaledCount, MAX_PARTICLES);
 
       for (let i = 0; i < emitCount; i += 1) {
         const p = pool[cursor];
@@ -175,6 +180,7 @@ export function ParticleBurstOverlay() {
 
     return () => {
       globalEmitBurst = null;
+      unsubAdaptive();
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisibility);
       if (rafRef.current !== null) {

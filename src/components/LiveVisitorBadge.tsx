@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatVisitorDisplayCounts } from '../utils/visitorDisplay';
 import { isAutomatedBotClient } from '../utils/security';
+import { TRANSLATIONS, type LocaleCode } from '../i18n/translations';
 
 const OPENS_STORAGE_KEY = 'bv3d_bouquet_opens_v1';
 const CHANNEL_NAME = 'bv3d-live-presence';
@@ -9,7 +10,13 @@ const CHANNEL_NAME = 'bv3d-live-presence';
  * Subtle luxury glassmorphic badge displaying tracked bouquet opens persisted
  * locally plus live active tab count via BroadcastChannel when supported.
  */
-export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
+export function LiveVisitorBadge({
+  opensBump = 0,
+  locale = 'en',
+}: {
+  opensBump?: number;
+  locale?: LocaleCode;
+}) {
   const isBot = isAutomatedBotClient();
   const [opens, setOpens] = useState<number>(() => {
     if (typeof window === 'undefined') return 1;
@@ -80,6 +87,7 @@ export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
   }, [isBot]);
 
   const { displayedLive, displayedOpens, label } = formatVisitorDisplayCounts(activeTabs, opens);
+  const badgeCopy = TRANSLATIONS[locale].badge;
 
   return (
     <div
@@ -87,16 +95,18 @@ export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
       data-displayed-opens={displayedOpens}
       aria-label={label}
       title={label}
-      className="bv-surface bv-ink-secondary inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+      className="bv-surface bv-ink-secondary inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap"
     >
       <span
         aria-hidden="true"
         className="bv-dot-accent h-1.5 w-1.5 rounded-full"
       />
-      <span className="font-mono-code bv-ink tabular-nums">{displayedLive} live</span>
+      <span className="font-mono-code bv-ink tabular-nums">
+        {displayedLive} {badgeCopy.live}
+      </span>
       <span aria-hidden="true" className="bv-ink-muted hidden sm:inline">·</span>
       <span className="font-mono-code bv-ink-secondary hidden tabular-nums sm:inline">
-        {displayedOpens} opens
+        {displayedOpens} {badgeCopy.opens}
       </span>
     </div>
   );

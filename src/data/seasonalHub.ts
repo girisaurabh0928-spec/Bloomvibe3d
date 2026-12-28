@@ -1,5 +1,6 @@
 import type { CategoryId } from '../types';
 import { sanitizeShareText } from '../utils/security';
+import { stripLocalePrefix } from '../i18n/translations';
 
 export const MAX_RECIPIENT_NAME_LENGTH = 25;
 
@@ -131,7 +132,7 @@ export const EVERGREEN_MOODS: readonly EvergreenMood[] = [
 export const NEW_YEAR_ROUTE = '/new-year-2027';
 
 export function isNewYearRoute(pathname: string): boolean {
-  const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  const normalized = stripLocalePrefix(pathname).toLowerCase() || '/';
   return normalized === NEW_YEAR_ROUTE;
 }
 
@@ -148,7 +149,7 @@ export function getMoodById(id: MoodId | null): EvergreenMood | null {
 }
 
 export function getMoodByPathname(pathname: string): EvergreenMood | null {
-  const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  const normalized = stripLocalePrefix(pathname).toLowerCase() || '/';
   return EVERGREEN_MOODS.find((m) => m.route === normalized) ?? null;
 }
 

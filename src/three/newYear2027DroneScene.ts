@@ -319,7 +319,8 @@ export function createNewYear2027DroneScene(
   // ------------------------------------------------------------------
   // 1. Starfield Dome
   // ------------------------------------------------------------------
-  const starCount = isMobile ? 300 : 650;
+  const particleFactor = adaptiveDpi.getParticleFactor();
+  const starCount = Math.max(120, Math.round((isMobile ? 300 : 650) * particleFactor));
   const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
@@ -577,9 +578,10 @@ export function createNewYear2027DroneScene(
   });
   disposables.push(mistMat);
   const mistSprites: Array<{ sp: THREE.Sprite; bx: number; spd: number; ph: number }> = [];
-  for (let i = 0; i < (isMobile ? 5 : 10); i++) {
+  const mistCount = Math.max(3, Math.round((isMobile ? 5 : 10) * particleFactor));
+  for (let i = 0; i < mistCount; i++) {
     const sp = new THREE.Sprite(mistMat);
-    const bx = ((i / (isMobile ? 4 : 9)) - 0.5) * 64;
+    const bx = ((i / Math.max(1, mistCount - 1)) - 0.5) * 64;
     sp.position.set(bx, 1.6 + Math.random() * 2.0, -28 - Math.random() * 18);
     sp.scale.set(24 + Math.random() * 14, 6 + Math.random() * 3.5, 1);
     scene.add(sp);
@@ -672,8 +674,8 @@ export function createNewYear2027DroneScene(
   for (let i = 0; i < MAX_SPARKS; i++) sparkPos[i * 3 + 1] = -999;
 
   const sparkGeo = new THREE.BufferGeometry();
-  const sparkPosAttr = new THREE.BufferAttribute(sparkPos, 3);
-  const sparkColAttr = new THREE.BufferAttribute(sparkCol, 3);
+  const sparkPosAttr = new THREE.BufferAttribute(sparkPos, 3).setUsage(THREE.DynamicDrawUsage);
+  const sparkColAttr = new THREE.BufferAttribute(sparkCol, 3).setUsage(THREE.DynamicDrawUsage);
   sparkGeo.setAttribute('position', sparkPosAttr);
   sparkGeo.setAttribute('color', sparkColAttr);
 
@@ -970,12 +972,11 @@ export function createNewYear2027DroneScene(
   let curDpr = adaptiveDpi.getTargetDpr(isSoftwareGl);
   let sceneDisposed = false;
 
-  const resize = () => {
-    const parent = canvas.parentElement;
-    if (!parent || sceneDisposed) return;
-    const rect = parent.getBoundingClientRect();
-    const w = Math.max(280, Math.floor(rect.width));
-    const h = Math.max(180, Math.floor(rect.height));
+  const applySize = (rawW: number, rawH: number) => {
+    if (sceneDisposed || rawW < 120 || rawH < 120) return;
+    const w = Math.floor(rawW);
+    const h = Math.floor(rawH);
+    if (w === curW && h === curH) return;
     curW = w;
     curH = h;
     renderer.setSize(w, h, false);
@@ -984,6 +985,13 @@ export function createNewYear2027DroneScene(
     camera.aspect = w / h;
     camera.fov = w < h ? 70 : 48;
     camera.updateProjectionMatrix();
+  };
+
+  const resize = () => {
+    const parent = canvas.parentElement;
+    if (!parent || sceneDisposed) return;
+    const rect = parent.getBoundingClientRect();
+    applySize(rect.width, rect.height);
   };
   resize();
 
@@ -1240,7 +1248,6 @@ export function createNewYear2027DroneScene(
       scheduledTimers.forEach((id) => window.clearTimeout(id));
       scheduledTimers.clear();
     } else if (!sceneDisposed) {
-      resize();
       if (!hasStarted) {
         hasStarted = true;
         replayChoreography();
@@ -1269,8 +1276,10 @@ export function createNewYear2027DroneScene(
 
   let resizeObserver: ResizeObserver | null = null;
   if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
-    resizeObserver = new ResizeObserver(() => {
-      if (!extPaused) resize();
+    resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      applySize(entry.contentRect.width, entry.contentRect.height);
     });
     resizeObserver.observe(canvas.parentElement);
   }

@@ -214,10 +214,10 @@ export function sanitizeShareText(
   return plain;
 }
 
-export const MAX_CARE_NOTE_LENGTH = 240;
+export const MAX_CARE_NOTE_LENGTH = 220;
 
 /**
- * Sanitizes custom Digital Care Letter content (up to 240 chars) for URL `?note=` params
+ * Sanitizes custom Digital Care Letter content (up to 220 chars) for URL `?note=` params
  * and display while keeping every XSS, link, phishing, and profanity filter active.
  */
 export function sanitizeCareNote(
@@ -268,7 +268,7 @@ export function sanitizeCareNote(
 
 /**
  * Light live-input sanitizer for the Care Letter textarea so typing spaces and newlines
- * feels natural while stripping HTML/script tags and enforcing the 240-char cap.
+ * feels natural while stripping HTML/script tags and enforcing the 220-char cap.
  */
 export function sanitizeCareNoteInput(raw: string): string {
   return String(raw || '')

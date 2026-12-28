@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { MAX_RECIPIENT_NAME_LENGTH, sanitizeRecipientName } from '../data/seasonalHub';
 import { trackEvent } from '../utils/analytics';
 import { canPerformThrottledAction } from '../utils/security';
+import { TRANSLATIONS, type LocaleCode } from '../i18n/translations';
 
 export interface ActionDockProps {
   recipientName: string;
@@ -12,6 +13,7 @@ export interface ActionDockProps {
   shareText: string;
   analyticsId: string;
   analyticsName: string;
+  locale?: LocaleCode;
   className?: string;
 }
 
@@ -28,9 +30,12 @@ export function ActionDock({
   shareText,
   analyticsId,
   analyticsName,
+  locale = 'en',
   className = '',
 }: ActionDockProps) {
   const [copied, setCopied] = useState(false);
+  const inputId = useId();
+  const dockCopy = TRANSLATIONS[locale].dock;
 
   const cleanRecipient = useMemo(() => sanitizeRecipientName(recipientName), [recipientName]);
 
@@ -90,26 +95,26 @@ export function ActionDock({
       data-testid="clean-action-dock"
       className={`bv-surface mx-auto flex w-full max-w-xl items-center gap-1.5 rounded-full border p-1.5 ${className}`}
     >
-      <label htmlFor="dock-recipient-input" className="sr-only">
+      <label htmlFor={inputId} className="sr-only">
         Recipient&apos;s name
       </label>
       <input
-        id="dock-recipient-input"
+        id={inputId}
         data-testid="bouquet-recipient-input"
         type="text"
         maxLength={MAX_RECIPIENT_NAME_LENGTH}
         value={recipientName}
         onChange={(e) => onRecipientNameChange(e.target.value)}
-        placeholder="Recipient's name..."
-        className="bv-input min-h-[40px] min-w-0 flex-1 bg-transparent pl-3.5 pr-2 text-sm outline-none"
+        placeholder={dockCopy.placeholder}
+        className="bv-input min-h-[40px] min-w-0 flex-1 bg-transparent px-3.5 text-sm outline-none"
       />
 
       <button
         type="button"
         data-testid="dock-copy-btn"
         onClick={() => void handleCopyClick()}
-        aria-label={copied ? 'Link copied' : 'Copy share link'}
-        title={copied ? 'Copied' : 'Copy link'}
+        aria-label={copied ? dockCopy.copied : dockCopy.copyAria}
+        title={copied ? dockCopy.copied : dockCopy.copyAria}
         className="btn-vibe bv-btn-outline flex h-10 w-10 shrink-0 items-center justify-center rounded-full border"
       >
         {copied ? <Check className="bv-text-accent h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -121,7 +126,7 @@ export function ActionDock({
         onClick={() => void handleNativeShare()}
         className="btn-vibe bv-btn-primary flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[13px] font-medium tracking-[-0.01em]"
       >
-        <span>{copied ? 'Copied' : 'Share Link'}</span>
+        <span>{copied ? dockCopy.copied : dockCopy.share}</span>
         {!copied && <ArrowUpRight className="h-3.5 w-3.5" />}
       </button>
     </div>

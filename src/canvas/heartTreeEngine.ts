@@ -1,3 +1,5 @@
+import { adaptiveDpi } from '../three/adaptiveDpi';
+
 export interface HeartTreeController {
   replay: () => void;
   bloomAtClientPoint: (clientX: number, clientY: number) => void;
@@ -245,8 +247,63 @@ function buildGroundPetals(count: number): GroundPetal[] {
   return list;
 }
 
+const HEART_SPRITE_DIM = 96;
+const HEART_SPRITE_CX = 48;
+const HEART_SPRITE_CY = 54;
+const HEART_SPRITE_UNIT = 44;
+
+function bakeHeartSprite(
+  color: string,
+  hiColor: string,
+  shadowColor: string,
+  withShadow: boolean,
+  withSpecular: boolean,
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const off = document.createElement('canvas');
+  off.width = HEART_SPRITE_DIM;
+  off.height = HEART_SPRITE_DIM;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  const s = HEART_SPRITE_UNIT;
+  octx.save();
+  octx.translate(HEART_SPRITE_CX, HEART_SPRITE_CY);
+  octx.beginPath();
+  octx.moveTo(0, s * 0.34);
+  octx.bezierCurveTo(-s * 0.05, s * 0.25, -s * 0.58, -s * 0.02, -s * 0.58, -s * 0.34);
+  octx.bezierCurveTo(-s * 0.58, -s * 0.68, -s * 0.16, -s * 0.72, 0, -s * 0.38);
+  octx.bezierCurveTo(s * 0.16, -s * 0.72, s * 0.58, -s * 0.68, s * 0.58, -s * 0.34);
+  octx.bezierCurveTo(s * 0.58, -s * 0.02, s * 0.05, s * 0.25, 0, s * 0.34);
+  octx.closePath();
+
+  if (withShadow) {
+    octx.shadowColor = 'rgba(72, 24, 34, 0.18)';
+    octx.shadowBlur = Math.max(2, s * 0.32);
+    octx.shadowOffsetY = Math.max(1, s * 0.1);
+  }
+
+  const grad = octx.createRadialGradient(-s * 0.18, -s * 0.34, s * 0.04, 0, -s * 0.1, s * 0.78);
+  grad.addColorStop(0, hiColor);
+  grad.addColorStop(0.42, color);
+  grad.addColorStop(1, shadowColor);
+  octx.fillStyle = grad;
+  octx.fill();
+
+  if (withSpecular) {
+    octx.shadowColor = 'transparent';
+    octx.fillStyle = 'rgba(255,255,255,0.42)';
+    octx.beginPath();
+    octx.ellipse(-s * 0.22, -s * 0.34, s * 0.11, s * 0.065, -0.45, 0, Math.PI * 2);
+    octx.fill();
+  }
+  octx.restore();
+  return off;
+}
+
 function drawShadedHeart(
   ctx: CanvasRenderingContext2D,
+  spriteCache: Map<string, HTMLCanvasElement | null>,
   x: number,
   y: number,
   size: number,
@@ -258,41 +315,28 @@ function drawShadedHeart(
   withShadow = false,
 ): void {
   if (size <= 0.6 || alpha <= 0.01) return;
+  const withSpecular = size >= 9 ? 1 : 0;
+  const shadowFlag = withShadow ? 1 : 0;
+  const key = `${color}|${hiColor}|${shadowColor}|${shadowFlag}|${withSpecular}`;
+  let sprite = spriteCache.get(key);
+  if (sprite === undefined) {
+    sprite = bakeHeartSprite(color, hiColor, shadowColor, withShadow, withSpecular === 1);
+    spriteCache.set(key, sprite);
+  }
+  if (!sprite) return;
+
+  const scale = size / HEART_SPRITE_UNIT;
+  const drawSize = HEART_SPRITE_DIM * scale;
+  const ox = HEART_SPRITE_CX * scale;
+  const oy = HEART_SPRITE_CY * scale;
+
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
-  ctx.rotate(rotation);
-
-  const s = size;
-  ctx.beginPath();
-  ctx.moveTo(0, s * 0.34);
-  ctx.bezierCurveTo(-s * 0.05, s * 0.25, -s * 0.58, -s * 0.02, -s * 0.58, -s * 0.34);
-  ctx.bezierCurveTo(-s * 0.58, -s * 0.68, -s * 0.16, -s * 0.72, 0, -s * 0.38);
-  ctx.bezierCurveTo(s * 0.16, -s * 0.72, s * 0.58, -s * 0.68, s * 0.58, -s * 0.34);
-  ctx.bezierCurveTo(s * 0.58, -s * 0.02, s * 0.05, s * 0.25, 0, s * 0.34);
-  ctx.closePath();
-
-  if (withShadow) {
-    ctx.shadowColor = 'rgba(72, 24, 34, 0.18)';
-    ctx.shadowBlur = Math.max(2, s * 0.32);
-    ctx.shadowOffsetY = Math.max(1, s * 0.1);
+  if (rotation !== 0) {
+    ctx.rotate(rotation);
   }
-
-  const grad = ctx.createRadialGradient(-s * 0.18, -s * 0.34, s * 0.04, 0, -s * 0.1, s * 0.78);
-  grad.addColorStop(0, hiColor);
-  grad.addColorStop(0.42, color);
-  grad.addColorStop(1, shadowColor);
-  ctx.fillStyle = grad;
-  ctx.fill();
-
-  // Tiny glossy specular catchlight on larger hearts for genuine 3D plush feel
-  if (s >= 9) {
-    ctx.shadowColor = 'transparent';
-    ctx.fillStyle = 'rgba(255,255,255,0.42)';
-    ctx.beginPath();
-    ctx.ellipse(-s * 0.22, -s * 0.34, s * 0.11, s * 0.065, -0.45, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.drawImage(sprite, -ox, -oy, drawSize, drawSize);
   ctx.restore();
 }
 
@@ -355,17 +399,15 @@ export function createHeartTreeScene(
   let paused = Boolean(options.paused);
   let disposed = false;
 
-  const isLowMemory =
-    typeof navigator !== 'undefined' &&
-    (('deviceMemory' in navigator && Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory) <= 4) ||
-      (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
+  const particleFactor = adaptiveDpi.getParticleFactor();
+  const spriteCache = new Map<string, HTMLCanvasElement | null>();
 
   const branches = buildBranches();
-  const canopyHearts = buildCanopyHearts(isLowMemory ? 260 : 380);
-  const groundPetals = buildGroundPetals(isLowMemory ? 22 : 38);
+  const canopyHearts = buildCanopyHearts(Math.max(160, Math.round(380 * particleFactor)));
+  const groundPetals = buildGroundPetals(Math.max(14, Math.round(38 * particleFactor)));
 
   const fallingPetals: FallingPetal[] = [];
-  const fallingCount = isLowMemory ? 18 : 30;
+  const fallingCount = Math.max(12, Math.round(30 * particleFactor));
   for (let i = 0; i < fallingCount; i += 1) {
     const p = pickHeartColor(Math.random);
     fallingPetals.push({
@@ -401,47 +443,41 @@ export function createHeartTreeScene(
 
   let width = 640;
   let height = 420;
-  let dpr = 1;
+  let dpr = adaptiveDpi.getTargetDpr(false);
   let elapsed = prefersReduced ? 4.5 : 0;
   let lastTs = performance.now();
   let lastReportedTyping = -1;
   let frameId = 0;
   let firstFrameSent = false;
 
-  const resize = () => {
-    const rect = canvas.getBoundingClientRect();
-    width = Math.max(240, rect.width || canvas.parentElement?.clientWidth || 640);
-    height = Math.max(200, rect.height || canvas.parentElement?.clientHeight || 420);
-    dpr = Math.min(window.devicePixelRatio || 1, isLowMemory ? 1.5 : 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-  };
-  resize();
+  // Cached layout & gradients rebuilt only on viewport resize
+  let isCompact = false;
+  let baseX = 448;
+  let baseY = 386;
+  let treeScale = 268;
+  let canopyCenterX = 448;
+  let canopyCenterY = 220;
+  let canopyRadius = 107;
+  let cachedBgGrad: CanvasGradient | null = null;
+  let cachedAuraGrad: CanvasGradient | null = null;
+  let cachedShadowGrad: CanvasGradient | null = null;
+  let cachedTrunkGrad: CanvasGradient | null = null;
 
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
-  if (canvas.parentElement) ro?.observe(canvas.parentElement);
+  const rebuildCachedGradients = () => {
+    isCompact = width < 560;
+    baseX = isCompact ? width * 0.72 : width * 0.7;
+    baseY = height * 0.92;
+    treeScale = isCompact ? Math.min(width * 0.56, height * 0.76) : Math.min(width * 0.42, height * 0.74);
+    canopyCenterX = baseX;
+    canopyCenterY = baseY - treeScale * 0.62;
+    canopyRadius = treeScale * 0.4;
 
-  const render = (t: number, dt: number) => {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cachedBgGrad = ctx.createLinearGradient(0, 0, width, height);
+    cachedBgGrad.addColorStop(0, '#F7EFEA');
+    cachedBgGrad.addColorStop(0.55, '#F5E6DF');
+    cachedBgGrad.addColorStop(1, '#F2DCD5');
 
-    // 1. Warm cream-blush editorial backdrop (#F7EFEA → #F2DCD5)
-    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, '#F7EFEA');
-    bgGrad.addColorStop(0.55, '#F5E6DF');
-    bgGrad.addColorStop(1, '#F2DCD5');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    const isCompact = width < 560;
-    const baseX = isCompact ? width * 0.72 : width * 0.7;
-    const baseY = isCompact ? height * 0.92 : height * 0.92;
-    const treeScale = isCompact ? Math.min(width * 0.56, height * 0.76) : Math.min(width * 0.42, height * 0.74);
-    const canopyCenterX = baseX;
-    const canopyCenterY = baseY - treeScale * 0.62;
-    const canopyRadius = treeScale * 0.4;
-
-    // Soft radial blush backlight behind the blooming canopy
-    const auraGrad = ctx.createRadialGradient(
+    cachedAuraGrad = ctx.createRadialGradient(
       canopyCenterX,
       canopyCenterY,
       canopyRadius * 0.1,
@@ -449,17 +485,11 @@ export function createHeartTreeScene(
       canopyCenterY,
       canopyRadius * 1.48,
     );
-    auraGrad.addColorStop(0, 'rgba(255, 224, 220, 0.72)');
-    auraGrad.addColorStop(0.58, 'rgba(244, 198, 196, 0.25)');
-    auraGrad.addColorStop(1, 'rgba(244, 198, 196, 0)');
-    ctx.fillStyle = auraGrad;
-    ctx.fillRect(0, 0, width, height);
+    cachedAuraGrad.addColorStop(0, 'rgba(255, 224, 220, 0.72)');
+    cachedAuraGrad.addColorStop(0.58, 'rgba(244, 198, 196, 0.25)');
+    cachedAuraGrad.addColorStop(1, 'rgba(244, 198, 196, 0)');
 
-    // Soft grounded shadow ellipse beneath trunk
-    const groundProgress = easeOutCubic(t / 0.7);
-    ctx.save();
-    ctx.globalAlpha = 0.22 * groundProgress;
-    const shadowGrad = ctx.createRadialGradient(
+    cachedShadowGrad = ctx.createRadialGradient(
       baseX,
       baseY + treeScale * 0.02,
       2,
@@ -467,13 +497,66 @@ export function createHeartTreeScene(
       baseY + treeScale * 0.02,
       treeScale * 0.38,
     );
-    shadowGrad.addColorStop(0, '#5A3228');
-    shadowGrad.addColorStop(1, 'rgba(90, 50, 40, 0)');
-    ctx.fillStyle = shadowGrad;
-    ctx.beginPath();
-    ctx.ellipse(baseX, baseY + treeScale * 0.02, treeScale * 0.38, treeScale * 0.045, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    cachedShadowGrad.addColorStop(0, '#5A3228');
+    cachedShadowGrad.addColorStop(1, 'rgba(90, 50, 40, 0)');
+
+    cachedTrunkGrad = ctx.createLinearGradient(
+      baseX - treeScale * 0.1,
+      baseY,
+      baseX + treeScale * 0.12,
+      baseY - treeScale * 0.7,
+    );
+    cachedTrunkGrad.addColorStop(0, '#2B1710');
+    cachedTrunkGrad.addColorStop(0.5, '#3E241A');
+    cachedTrunkGrad.addColorStop(1, '#583526');
+  };
+
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(240, rect.width || canvas.parentElement?.clientWidth || 640);
+    height = Math.max(200, rect.height || canvas.parentElement?.clientHeight || 420);
+    dpr = adaptiveDpi.getTargetDpr(false);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    rebuildCachedGradients();
+  };
+  resize();
+
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  if (canvas.parentElement) ro?.observe(canvas.parentElement);
+  const unsubAdaptive = adaptiveDpi.subscribe((_inMotion, nextDpr) => {
+    if (disposed || Math.abs(nextDpr - dpr) < 0.04) return;
+    dpr = nextDpr;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+  });
+
+  const render = (t: number, dt: number) => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 1. Warm cream-blush editorial backdrop (#F7EFEA -> #F2DCD5)
+    if (cachedBgGrad) {
+      ctx.fillStyle = cachedBgGrad;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Soft radial blush backlight behind the blooming canopy
+    if (cachedAuraGrad) {
+      ctx.fillStyle = cachedAuraGrad;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Soft grounded shadow ellipse beneath trunk
+    const groundProgress = easeOutCubic(t / 0.7);
+    if (cachedShadowGrad) {
+      ctx.save();
+      ctx.globalAlpha = 0.22 * groundProgress;
+      ctx.fillStyle = cachedShadowGrad;
+      ctx.beginPath();
+      ctx.ellipse(baseX, baseY + treeScale * 0.02, treeScale * 0.38, treeScale * 0.045, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Subtle delicate cream horizon arc / grass line
     ctx.save();
@@ -491,11 +574,9 @@ export function createHeartTreeScene(
     ctx.rect(0, 0, width, baseY + treeScale * 0.026);
     ctx.clip();
 
-    const trunkGrad = ctx.createLinearGradient(baseX - treeScale * 0.1, baseY, baseX + treeScale * 0.12, baseY - treeScale * 0.7);
-    trunkGrad.addColorStop(0, '#2B1710');
-    trunkGrad.addColorStop(0.5, '#3E241A');
-    trunkGrad.addColorStop(1, '#583526');
-    ctx.strokeStyle = trunkGrad;
+    if (cachedTrunkGrad) {
+      ctx.strokeStyle = cachedTrunkGrad;
+    }
 
     for (let i = 0; i < branches.length; i += 1) {
       const b = branches[i];
@@ -523,6 +604,7 @@ export function createHeartTreeScene(
         const gp = groundPetals[i];
         drawShadedHeart(
           ctx,
+          spriteCache,
           baseX + gp.nx * treeScale * 0.42,
           baseY + gp.ny * treeScale + treeScale * 0.01,
           gp.size * treeScale * 0.45,
@@ -553,6 +635,7 @@ export function createHeartTreeScene(
 
       drawShadedHeart(
         ctx,
+        spriteCache,
         hx,
         hy,
         hs,
@@ -582,6 +665,7 @@ export function createHeartTreeScene(
         }
         drawShadedHeart(
           ctx,
+          spriteCache,
           fp.x * width,
           fp.y * height,
           fp.size,
@@ -613,6 +697,7 @@ export function createHeartTreeScene(
       const alpha = Math.max(0, 1 - bh.life / bh.maxLife);
       drawShadedHeart(
         ctx,
+        spriteCache,
         bh.x,
         bh.y,
         bh.size * (0.75 + 0.45 * (1 - alpha)),
@@ -645,6 +730,7 @@ export function createHeartTreeScene(
     lastTs = now;
     if (!prefersReduced) {
       elapsed += dt;
+      adaptiveDpi.reportFrame(dt, now);
     }
     render(elapsed, dt);
     frameId = window.requestAnimationFrame(tick);
@@ -723,7 +809,9 @@ export function createHeartTreeScene(
     dispose() {
       disposed = true;
       window.cancelAnimationFrame(frameId);
+      unsubAdaptive();
       ro?.disconnect();
+      spriteCache.clear();
       document.removeEventListener('visibilitychange', onVisibilityChange);
       reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
     },

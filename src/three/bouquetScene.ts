@@ -565,7 +565,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   }
 
   const particleGeo = new THREE.BufferGeometry();
-  particleGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
   particleGeo.setAttribute('color', new THREE.BufferAttribute(pColor, 3));
 
   // Subtle warm blush halo behind bouquet crown to anchor the floating centerpiece
@@ -825,17 +825,22 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     if (disposed) return;
     const entry = entries[0];
     if (!entry) return;
-    const nw = Math.max(200, Math.floor(entry.contentRect.width));
-    const nh = Math.max(180, Math.floor(entry.contentRect.height));
-    curWidth = nw;
-    curHeight = nh;
-    const nextAspect = nw / nh;
-    camera.fov = computeFov(nextAspect);
-    camera.aspect = nextAspect;
-    camera.updateProjectionMatrix();
-    renderer.setSize(nw, nh);
-    composer?.setSize(nw, nh);
-    bloomPass?.resolution.set(Math.max(1, nw / 2), Math.max(1, nh / 2));
+    const rawW = entry.contentRect.width;
+    const rawH = entry.contentRect.height;
+    if (rawW < 120 || rawH < 120) return;
+    const nw = Math.floor(rawW);
+    const nh = Math.floor(rawH);
+    if (nw !== curWidth || nh !== curHeight) {
+      curWidth = nw;
+      curHeight = nh;
+      const nextAspect = nw / nh;
+      camera.fov = computeFov(nextAspect);
+      camera.aspect = nextAspect;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nw, nh);
+      composer?.setSize(nw, nh);
+      bloomPass?.resolution.set(Math.max(1, nw / 2), Math.max(1, nh / 2));
+    }
     if (paused || prefersReduced || tabHidden) {
       renderOnce(pausedAt || performance.now());
     }
@@ -899,19 +904,6 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
         pausedAt = performance.now();
         stopFrames();
       } else {
-        const nw = container.clientWidth;
-        const nh = container.clientHeight;
-        if (nw >= 120 && nh >= 120 && (nw !== curWidth || nh !== curHeight)) {
-          curWidth = nw;
-          curHeight = nh;
-          const nextAspect = nw / nh;
-          camera.fov = computeFov(nextAspect);
-          camera.aspect = nextAspect;
-          camera.updateProjectionMatrix();
-          renderer.setSize(nw, nh);
-          composer?.setSize(nw, nh);
-          bloomPass?.resolution.set(Math.max(1, nw / 2), Math.max(1, nh / 2));
-        }
         if (!tabHidden && !prefersReduced) {
           const pauseDuration = pausedAt > 0 ? performance.now() - pausedAt : 0;
           startTime += pauseDuration;

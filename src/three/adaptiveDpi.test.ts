@@ -17,10 +17,10 @@ describe('adaptiveDpi hardware & FPS scaling', () => {
     assert.equal(computeHardwareTier({ hardwareConcurrency: 6, deviceMemory: undefined }), 'high');
   });
 
-  it('returns crisp 1.5–1.75 DPR on high-end devices and caps at 1.15 DPR on budget devices', () => {
-    assert.equal(computeTargetDpr(2, 'high', false), 1.75);
+  it('returns crisp 1.5 (1.35 in motion) DPR on high-end devices and caps at 1.15 DPR on budget devices', () => {
+    assert.equal(computeTargetDpr(2, 'high', false), 1.5);
     assert.equal(computeTargetDpr(1.5, 'high', false), 1.5);
-    assert.equal(computeTargetDpr(3, 'high', true), 1.45);
+    assert.equal(computeTargetDpr(3, 'high', true), 1.35);
     assert.equal(computeTargetDpr(3, 'budget', false), 1.15);
     assert.equal(computeTargetDpr(2, 'budget', true), 1.1);
     assert.equal(computeTargetDpr(1, 'budget', false), 1);
