@@ -13,6 +13,13 @@ import {
 import { LuxuryGiftBox } from './LuxuryGiftBox';
 import { ShareModalNativeBannerAd } from './AdsterraUnits';
 import { trackEvent } from '../utils/analytics';
+import {
+  MAX_PARAM_LENGTH,
+  canPerformThrottledAction,
+  filterUnsafeShareContent,
+  sanitizeShareText,
+} from '../utils/security';
+import { MAX_RECIPIENT_NAME_LENGTH, sanitizeRecipientName } from '../data/seasonalHub';
 
 export interface PreviewGiftCustom {
   question?: string;
@@ -22,6 +29,9 @@ export interface PreviewGiftCustom {
 
 interface ShareCustomizerModalProps {
   template: BloomTemplate;
+  initialToName?: string;
+  initialMessage?: string;
+  routePath?: string;
   isOpen?: boolean;
   onClose: () => void;
   onPreviewGift: (payload: SharePayload, custom?: PreviewGiftCustom) => void;
@@ -31,6 +41,9 @@ interface ShareCustomizerModalProps {
 
 export function ShareCustomizerModal({
   template,
+  initialToName = '',
+  initialMessage,
+  routePath,
   isOpen = true,
   onClose,
   onPreviewGift,
@@ -40,15 +53,16 @@ export function ShareCustomizerModal({
   const [question, setQuestion] = useState('');
   const [yesLabel, setYesLabel] = useState('');
   const [noLabel, setNoLabel] = useState('');
-  const [toName, setToName] = useState('');
-  const [message, setMessage] = useState(template.defaultMessage);
+  const [toName, setToName] = useState(() => sanitizeRecipientName(initialToName));
+  const [message, setMessage] = useState(initialMessage || template.defaultMessage);
   const [fromName, setFromName] = useState('');
   const [noteCursor, setNoteCursor] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const shareUrl = useMemo(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://bloomvibe3d.app';
-    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const pathname =
+      routePath || (typeof window !== 'undefined' ? window.location.pathname : '/');
     return buildShortShareUrl(origin, template.id, pathname, {
       toName,
       message,
@@ -58,7 +72,7 @@ export function ShareCustomizerModal({
       yesLabel,
       noLabel,
     });
-  }, [template.id, template.defaultMessage, toName, message, fromName, question, yesLabel, noLabel]);
+  }, [template.id, template.defaultMessage, toName, message, fromName, question, yesLabel, noLabel, routePath]);
 
   const shareMessage = useMemo(() => buildShareMessage(shareUrl), [shareUrl]);
 
@@ -112,7 +126,23 @@ export function ShareCustomizerModal({
     window.setTimeout(() => setCopied(false), 2200);
   };
 
+  const safeToDisplay = sanitizeShareText(toName, 60) || 'My Love';
+  const safeFromDisplay = sanitizeShareText(fromName, 60) || 'Yours Always';
+  const safeQuestionDisplay = sanitizeShareText(question, MAX_PARAM_LENGTH);
+  const safeMessageDisplay =
+    sanitizeShareText(message, MAX_PARAM_LENGTH) || template.defaultMessage;
+  const securityNotice = useMemo(() => {
+    const combined = `${toName} ${fromName} ${question} ${yesLabel} ${noLabel} ${message}`;
+    const res = filterUnsafeShareContent(combined);
+    if (res.blockedReasons.includes('xss')) return 'HTML tags and scripts are automatically stripped for safety.';
+    if (res.blockedReasons.includes('link')) return 'External links are blocked inside shared messages.';
+    if (res.blockedReasons.includes('phishing')) return 'Suspicious phishing phrases are blocked in share links.';
+    if (res.blockedReasons.includes('profanity')) return 'Inappropriate language is automatically filtered.';
+    return '';
+  }, [toName, fromName, question, yesLabel, noLabel, message]);
+
   const handleCopyLink = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!canPerformThrottledAction('share_copy')) return;
     trackEvent('bouquet_shared', {
       template_id: template.id,
       template_name: template.name,
@@ -122,6 +152,7 @@ export function ShareCustomizerModal({
   };
 
   const handleNativeShare = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!canPerformThrottledAction('share_copy')) return;
     trackEvent('bouquet_shared', {
       template_id: template.id,
       template_name: template.name,
@@ -148,38 +179,38 @@ export function ShareCustomizerModal({
     onPreviewGift(
       {
         templateId: template.id,
-        toName: toName.trim() || 'My Love',
-        message: message.trim() || template.defaultMessage,
-        fromName: fromName.trim() || 'Yours Always',
+        toName: safeToDisplay,
+        message: safeMessageDisplay,
+        fromName: safeFromDisplay,
       },
       {
-        question: question.trim() || undefined,
-        yesLabel: yesLabel.trim() || undefined,
-        noLabel: noLabel.trim() || undefined,
+        question: safeQuestionDisplay || undefined,
+        yesLabel: sanitizeShareText(yesLabel, 40) || undefined,
+        noLabel: sanitizeShareText(noLabel, 40) || undefined,
       },
     );
   };
 
-  const hasCustomQuestion = Boolean(question.trim());
+  const hasCustomQuestion = Boolean(safeQuestionDisplay);
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#07040a]/84 p-3 backdrop-blur-md sm:p-5"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#1C1917]/40 p-3 backdrop-blur-sm sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="share-modal-title"
       data-testid="share-customizer-modal"
     >
-      <div className="animate-modal-3d modal-safe-h flex w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/12 bg-[#140d18] shadow-2xl">
+      <div className="animate-modal-3d modal-safe-h flex w-full max-w-4xl flex-col overflow-hidden rounded-[20px] border border-[#E7E5E4] bg-[#FFFFFF] shadow-xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[#E7E5E4] bg-[#FAF7F2] px-5 py-3.5 sm:px-6">
           <div className="min-w-0">
-            <p className="font-mono-code text-[11px] text-[#f5d6ba]">
-              #{formatTemplateNumber(template.id)} · Luxury Velvet Gift Box Card
+            <p className="font-mono-code text-[11px] text-[#78716C]">
+              #{formatTemplateNumber(template.id)} · Shareable Gift Card
             </p>
             <h2
               id="share-modal-title"
-              className="font-display truncate text-lg font-semibold text-[#faf3f5] sm:text-xl"
+              className="font-editorial-italic truncate text-2xl font-normal text-[#1C1917]"
             >
               Share {template.name}
             </h2>
@@ -192,24 +223,24 @@ export function ShareCustomizerModal({
               onClose();
             }}
             aria-label="Close customizer"
-            className="btn-vibe flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/5 text-[#e5dce1] hover:bg-white/10"
+            className="btn-vibe flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E7E5E4] bg-[#FFFFFF] text-[#57534E] hover:bg-[#F5F5F4] hover:text-[#1C1917]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body — Instant Zero-Lag Sender Flow */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="flex-1 overflow-y-auto bg-[#FFFFFF] p-5 sm:p-6">
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-            {/* Left / Top Column: Luxury Velvet & Rose-Gold Gift Box Share Card */}
+            {/* Left / Top Column: Gift Preview Card */}
             <div className="order-1 space-y-3.5 lg:order-2">
               <div
                 data-testid="luxury-gift-share-card"
-                className="overflow-hidden rounded-2xl border border-[#f5d6ba]/35 bg-gradient-to-br from-[#231229] via-[#170c1c] to-[#110815] shadow-2xl"
+                className="overflow-hidden rounded-[20px] border border-[#E7E5E4] bg-[#FAF7F2]"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-12">
-                  {/* Left: Luxury Velvet & Rose-Gold Gift Box with Centered "OPEN 🎁" Badge */}
-                  <div className="flex flex-col items-center justify-center border-b border-[#f5d6ba]/15 bg-[#120815]/80 p-4 text-center sm:col-span-5 sm:border-b-0 sm:border-r">
+                  {/* Left: Gift Box */}
+                  <div className="flex flex-col items-center justify-center border-b border-[#E7E5E4] bg-[#F5F5F4] p-4 text-center sm:col-span-5 sm:border-b-0 sm:border-r">
                     <LuxuryGiftBox
                       primaryColor={template.palette.primary}
                       secondaryColor={template.palette.secondary}
@@ -221,7 +252,7 @@ export function ShareCustomizerModal({
                       target="_blank"
                       rel="noopener noreferrer"
                       data-testid="share-clickable-link"
-                      className="mt-1 inline-block text-xs font-semibold leading-snug text-[#ff9bb5] underline decoration-[#f45b84]/70 underline-offset-4 transition hover:text-white"
+                      className="mt-1 inline-block text-xs font-medium leading-snug text-[#BE123C] underline decoration-[#BE123C]/40 underline-offset-4 transition hover:text-[#1C1917]"
                     >
                       {SHARE_LINK_TEXT}
                     </a>
@@ -230,30 +261,35 @@ export function ShareCustomizerModal({
                   {/* Right: Gift Summary + Copyable Link */}
                   <div className="flex flex-col justify-between gap-3 p-4 sm:col-span-7">
                     <div className="space-y-1.5">
-                      <p className="font-mono-code text-[10px] font-medium uppercase tracking-wider text-[#f5d6ba]">
-                        BloomVibe3D · #{formatTemplateNumber(template.id)}
+                      <p className="font-mono-code text-[10px] font-medium uppercase tracking-wider text-[#78716C]">
+                        BloomVibe · #{formatTemplateNumber(template.id)}
                       </p>
-                      <p className="font-display text-base font-semibold leading-snug text-[#faf3f5]">
+                      <p className="font-editorial-italic text-xl font-normal leading-snug text-[#1C1917]">
                         {template.name}
                       </p>
-                      <p className="text-[11px] text-[#cbbcc3]">
-                        For <span className="font-medium text-[#ffd8e2]">{toName.trim() || 'My Love'}</span>
-                        {' · '}From <span className="font-medium text-[#f5d6ba]">{fromName.trim() || 'Yours Always'}</span>
+                      <p className="text-[11px] text-[#57534E]">
+                        For <span className="font-medium text-[#1C1917]">{safeToDisplay}</span>
+                        {' · '}From <span className="font-medium text-[#1C1917]">{safeFromDisplay}</span>
                       </p>
                       {hasCustomQuestion && (
-                        <p className="rounded-lg border border-[#f45b84]/25 bg-[#f45b84]/10 px-2 py-1 text-[11px] font-medium text-[#ffd8e2]">
-                          &ldquo;{question.trim()}&rdquo;
+                        <p className="rounded-lg border border-[#E7E5E4] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#1C1917]">
+                          &ldquo;{safeQuestionDisplay}&rdquo;
+                        </p>
+                      )}
+                      {securityNotice && (
+                        <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] text-amber-800">
+                          {securityNotice}
                         </p>
                       )}
                     </div>
 
                     <div className="space-y-1.5">
-                      <p className="text-[11px] text-[#cbbcc3]">
+                      <p className="text-[11px] text-[#78716C]">
                         Ready for WhatsApp, Instagram DMs &amp; texts:
                       </p>
                       <div
                         data-testid="share-url-preview"
-                        className="truncate rounded-lg border border-white/10 bg-[#0b070e] px-2.5 py-1.5 font-mono-code text-[11px] text-[#e5d9e0]"
+                        className="truncate rounded-lg border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 py-1.5 font-mono-code text-[11px] text-[#57534E]"
                       >
                         {shareUrl}
                       </div>
@@ -261,20 +297,20 @@ export function ShareCustomizerModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 border-t border-white/10 bg-[#140d18]/90 p-3">
+                <div className="grid grid-cols-3 gap-2 border-t border-[#E7E5E4] bg-[#FFFFFF] p-3">
                   <button
                     type="button"
                     data-testid="copy-rich-link-btn"
                     onClick={handleCopyLink}
-                    className="btn-vibe btn-rose-glow flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-white"
+                    className="btn-vibe flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#1C1917] px-2.5 py-2 text-xs font-medium text-[#FFFFFF]"
                   >
                     {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? 'Copied!' : 'Copy'}</span>
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleNativeShare}
-                    className="btn-vibe btn-code-glow flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-[#f5d6ba]"
+                    className="btn-vibe flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 py-2 text-xs font-medium text-[#1C1917] hover:bg-[#F5F5F4]"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     <span>Share</span>
@@ -284,29 +320,33 @@ export function ShareCustomizerModal({
                     target="_blank"
                     rel="noopener noreferrer"
                     data-testid="share-whatsapp-btn"
-                    onClick={() =>
+                    onClick={(e) => {
+                      if (!canPerformThrottledAction('share_copy')) {
+                        e.preventDefault();
+                        return;
+                      }
                       trackEvent('bouquet_shared', {
                         template_id: template.id,
                         template_name: template.name,
                         method: 'whatsapp',
-                      })
-                    }
-                    className="btn-vibe flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-[#25d366]/35 bg-[#25d366]/14 px-2.5 py-2 text-xs font-semibold text-[#9ff4be] hover:bg-[#25d366]/24"
+                      });
+                    }}
+                    className="btn-vibe flex min-h-[40px] items-center justify-center gap-1 rounded-full border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 py-2 text-xs font-medium text-[#1C1917] hover:bg-[#F5F5F4]"
                   >
                     <span>WhatsApp</span>
                   </a>
                 </div>
               </div>
 
-              <p className="text-center text-xs leading-relaxed text-[#cbbcc3]">
-                When your partner opens this link, a glowing luxury gift box greets them and unboxes your live 3D bouquet!
+              <p className="text-center text-xs leading-relaxed text-[#57534E]">
+                When your recipient opens this link, a sealed gift box greets them and reveals your living 3D moment.
               </p>
 
               <button
                 type="button"
                 data-testid="preview-receiver-reveal-btn"
                 onClick={handlePreview}
-                className="btn-vibe btn-code-glow flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-[#f5d6ba]"
+                className="btn-vibe flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full border border-[#E7E5E4] bg-[#FAF7F2] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F5F4]"
               >
                 <Eye className="h-4 w-4" />
                 <span>Preview Receiver&apos;s Gift Box Reveal</span>
@@ -317,11 +357,11 @@ export function ShareCustomizerModal({
 
             {/* Right / Left Form Column: Optional Custom Question & Note */}
             <div className="order-2 space-y-3.5 lg:order-1">
-              <div className="rounded-2xl border border-white/10 bg-[#1a1120]/75 p-4 space-y-3">
+              <div className="space-y-3 rounded-[20px] border border-[#E7E5E4] bg-[#FAF7F2] p-4">
                 <div>
                   <label
                     htmlFor="share-question-input"
-                    className="mb-1 block text-xs font-semibold text-[#ffd8e2]"
+                    className="mb-1 block text-xs font-medium text-[#1C1917]"
                   >
                     Optional Custom Question (Uncatchable No Prank)
                   </label>
@@ -333,7 +373,7 @@ export function ShareCustomizerModal({
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
                     placeholder={template.kind === 'uncatchable' ? template.headline : 'e.g. Will you be my Valentine?'}
-                    className="w-full rounded-xl border border-white/14 bg-[#120b17] px-3.5 py-2.5 text-sm text-white placeholder-[#8e7c86] outline-none transition focus:border-[#f45b84] focus:ring-2 focus:ring-[#f45b84]/25"
+                    className="w-full rounded-xl border border-[#E7E5E4] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none transition focus:border-[#1C1917]/40"
                   />
                 </div>
 
@@ -341,7 +381,7 @@ export function ShareCustomizerModal({
                   <div>
                     <label
                       htmlFor="share-yes-input"
-                      className="mb-1 block text-[11px] font-medium text-[#cbbcc3]"
+                      className="mb-1 block text-[11px] font-medium text-[#57534E]"
                     >
                       Yes Button (Optional)
                     </label>
@@ -352,13 +392,13 @@ export function ShareCustomizerModal({
                       value={yesLabel}
                       onChange={(e) => setYesLabel(e.target.value)}
                       placeholder={template.yesLabel ?? 'Yes 💖'}
-                      className="w-full rounded-xl border border-white/12 bg-[#120b17] px-3 py-2 text-xs text-white placeholder-[#8e7c86] outline-none transition focus:border-[#f45b84]"
+                      className="w-full rounded-xl border border-[#E7E5E4] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917] placeholder-[#A8A29E] outline-none transition focus:border-[#1C1917]/40"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="share-no-input"
-                      className="mb-1 block text-[11px] font-medium text-[#cbbcc3]"
+                      className="mb-1 block text-[11px] font-medium text-[#57534E]"
                     >
                       No Button (Optional)
                     </label>
@@ -369,7 +409,7 @@ export function ShareCustomizerModal({
                       value={noLabel}
                       onChange={(e) => setNoLabel(e.target.value)}
                       placeholder={template.noLabel ?? 'No 😅'}
-                      className="w-full rounded-xl border border-white/12 bg-[#120b17] px-3 py-2 text-xs text-white placeholder-[#8e7c86] outline-none transition focus:border-[#f45b84]"
+                      className="w-full rounded-xl border border-[#E7E5E4] bg-[#FFFFFF] px-3 py-2 text-xs text-[#1C1917] placeholder-[#A8A29E] outline-none transition focus:border-[#1C1917]/40"
                     />
                   </div>
                 </div>
@@ -379,25 +419,25 @@ export function ShareCustomizerModal({
                 <div>
                   <label
                     htmlFor="to-name-input"
-                    className="mb-1 block text-xs font-medium text-[#e9dce2]"
+                    className="mb-1 block text-xs font-medium text-[#57534E]"
                   >
                     To: Partner&apos;s Name (Optional)
                   </label>
                   <input
                     id="to-name-input"
                     type="text"
-                    maxLength={60}
+                    maxLength={MAX_RECIPIENT_NAME_LENGTH}
                     value={toName}
-                    onChange={(e) => setToName(e.target.value)}
-                    placeholder="e.g. Sophie, Maya"
-                    className="w-full rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm text-white placeholder-[#8e7c86] outline-none transition focus:border-[#f45b84] focus:ring-2 focus:ring-[#f45b84]/25"
+                    onChange={(e) => setToName(e.target.value.slice(0, MAX_RECIPIENT_NAME_LENGTH))}
+                    placeholder="e.g., Priya, Alex"
+                    className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none transition focus:border-[#1C1917]/40"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="from-name-input"
-                    className="mb-1 block text-xs font-medium text-[#e9dce2]"
+                    className="mb-1 block text-xs font-medium text-[#57534E]"
                   >
                     From: Your Name (Optional)
                   </label>
@@ -407,8 +447,8 @@ export function ShareCustomizerModal({
                     maxLength={60}
                     value={fromName}
                     onChange={(e) => setFromName(e.target.value)}
-                    placeholder="e.g. Alex, Liam"
-                    className="w-full rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm text-white placeholder-[#8e7c86] outline-none transition focus:border-[#f45b84] focus:ring-2 focus:ring-[#f45b84]/25"
+                    placeholder="e.g., Alex, Liam"
+                    className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none transition focus:border-[#1C1917]/40"
                   />
                 </div>
               </div>
@@ -417,27 +457,27 @@ export function ShareCustomizerModal({
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <label
                     htmlFor="love-message-input"
-                    className="text-xs font-medium text-[#e9dce2]"
+                    className="text-xs font-medium text-[#57534E]"
                   >
                     Love Message (Optional)
                   </label>
                   <button
                     type="button"
                     onClick={handleInspire}
-                    className="btn-vibe flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[#f5d6ba]/30 bg-[#f5d6ba]/10 px-2.5 py-1 text-xs font-medium text-[#f5d6ba] hover:bg-[#f5d6ba]/20 whitespace-nowrap"
+                    className="btn-vibe flex min-h-[30px] items-center gap-1.5 rounded-full border border-[#E7E5E4] bg-[#FAF7F2] px-3 py-1 text-xs font-medium text-[#1C1917] hover:bg-[#F5F5F4] whitespace-nowrap"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>✨ Inspire Me</span>
+                    <Sparkles className="h-3.5 w-3.5 text-[#BE123C]" />
+                    <span>Inspire Me</span>
                   </button>
                 </div>
                 <textarea
                   id="love-message-input"
                   rows={3}
-                  maxLength={420}
+                  maxLength={MAX_PARAM_LENGTH}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Write something warm and unforgettable..."
-                  className="w-full resize-none rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-[#8e7c86] outline-none transition focus:border-[#f45b84] focus:ring-2 focus:ring-[#f45b84]/25"
+                  className="w-full resize-none rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm leading-relaxed text-[#1C1917] placeholder-[#A8A29E] outline-none transition focus:border-[#1C1917]/40"
                 />
               </div>
             </div>

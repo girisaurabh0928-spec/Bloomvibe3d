@@ -152,14 +152,14 @@ class SharedBouquetRenderer {
     this.tabHidden = document.hidden;
     this.isSoftwareGl = detectSoftwareWebGL();
     this.isLowTier = adaptiveDpi.isLowTier();
-    this.useComposer = !this.isLowTier;
+    this.useComposer = false;
 
     let renderer: THREE.WebGLRenderer;
     try {
       const isHighDpi = typeof window !== 'undefined' && (window.devicePixelRatio || 1) >= 1.5;
       renderer = new THREE.WebGLRenderer({
         antialias: !isHighDpi,
-        alpha: false,
+        alpha: true,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -173,9 +173,10 @@ class SharedBouquetRenderer {
 
     renderer.setPixelRatio(dpr);
     renderer.setSize(this.curW, this.curH, false);
+    renderer.setClearColor(0xf5ede6, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.06;
 
     this.contextLostHandler = (e: Event) => {
       e.preventDefault();
@@ -265,13 +266,13 @@ class SharedBouquetRenderer {
       clearcoat: 0.55,
     });
     this.sharedCrystalMat = new THREE.MeshPhysicalMaterial({
-      color: 0xf4edff,
+      color: 0xffffff,
       roughness: 0.06,
-      metalness: 0.08,
+      metalness: 0.04,
       clearcoat: 1.0,
       clearcoatRoughness: 0.04,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.28,
       depthWrite: false,
     });
     this.composerTarget = composerTarget;
@@ -388,14 +389,12 @@ class SharedBouquetRenderer {
     const textures = this.textures!;
 
     const scene = new THREE.Scene();
-    const bgColor = new THREE.Color(template.palette.bgTo).multiplyScalar(0.52);
-    scene.background = bgColor;
-    scene.fog = new THREE.FogExp2(bgColor, 0.036);
+    scene.background = null;
 
     if (this.envTex) {
       scene.environment = this.envTex;
       if ('environmentIntensity' in scene) {
-        (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.3;
+        (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.52;
       }
     }
 
@@ -404,15 +403,15 @@ class SharedBouquetRenderer {
     camera.position.set(0, 0.9, 4.3);
     camera.lookAt(0, 0.0, 0);
 
-    // 3-light studio rig (cuts per-card shading cost by ~50% while preserving warm/rose contrast)
-    scene.add(new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.48));
+    // Warm ivory-blush studio lighting rig matching hero viewport
+    scene.add(new THREE.HemisphereLight(0xfffaf5, 0xeadcd4, 1.42));
 
-    const keyLight = new THREE.DirectionalLight(0xfff2e0, 2.1);
-    keyLight.position.set(4.2, 6.4, 4.8);
+    const keyLight = new THREE.DirectionalLight(0xfff6eb, 1.98);
+    keyLight.position.set(4.0, 6.2, 5.2);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xff9bc2, 2.15);
-    rimLight.position.set(-4.5, 4.0, -3.8);
+    const rimLight = new THREE.DirectionalLight(0xf6d5d8, 0.92);
+    rimLight.position.set(-4.2, 3.8, -3.4);
     scene.add(rimLight);
 
     // Vertically centered stage group: equal top headroom and bottom ribbon bow margin around target (0,0,0)
@@ -471,36 +470,36 @@ class SharedBouquetRenderer {
     });
 
     const innerPetalMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(template.palette.primary).multiplyScalar(0.66),
+      color: new THREE.Color(template.palette.primary).multiplyScalar(0.84),
       vertexColors: true,
-      roughness: 0.82,
+      roughness: 0.78,
       roughnessMap: textures.petalRoughness,
-      metalness: 0.03,
+      metalness: 0.02,
       bumpMap: textures.petalBump,
-      bumpScale: 0.034,
-      sheen: 0.36,
-      sheenRoughness: 0.64,
+      bumpScale: 0.032,
+      sheen: 0.38,
+      sheenRoughness: 0.62,
       sheenColor: new THREE.Color(template.palette.primary),
       emissive: new THREE.Color(template.palette.primary),
-      emissiveIntensity: 0.03,
+      emissiveIntensity: 0.02,
       side: THREE.DoubleSide,
     });
 
     const leafMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(template.palette.stem).multiplyScalar(0.62),
-      roughness: 0.4,
-      metalness: 0.04,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.32,
+      color: new THREE.Color(template.palette.stem).multiplyScalar(0.88),
+      roughness: 0.44,
+      metalness: 0.02,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.36,
       bumpMap: textures.leafBump,
       bumpScale: 0.026,
       side: THREE.DoubleSide,
     });
 
     const stemMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(template.palette.stem).multiplyScalar(0.54),
-      roughness: 0.64,
-      metalness: 0.04,
+      color: new THREE.Color(template.palette.stem).multiplyScalar(0.82),
+      roughness: 0.68,
+      metalness: 0.02,
     });
 
     const dewMat = this.sharedDewMat!;
@@ -652,34 +651,35 @@ class SharedBouquetRenderer {
     stageGroup.add(butterfly.group);
     disposables.push(...butterfly.disposables);
 
-    // Soft luminous radial aura halo behind every bouquet crown matching Hero Studio
+    // Soft warm blush aura halo behind every bouquet crown matching Hero Studio
     const auraMat = new THREE.SpriteMaterial({
       map: textures.bokehSprite,
-      color: new THREE.Color(template.palette.primary),
+      color: new THREE.Color(template.palette.secondary).lerp(new THREE.Color(0xfbe8e2), 0.55),
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.22,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
     const auraSprite = new THREE.Sprite(auraMat);
-    auraSprite.position.set(0, 1.98, -0.55);
+    auraSprite.position.set(0, 1.98, -0.58);
     auraSprite.scale.set(4.5, 4.5, 1);
     stageGroup.add(auraSprite);
     disposables.push(auraMat);
 
-    // Floating glowing firefly / pollen bokeh trails (THREE.Points), scaled by device tier
-    const pCount = Math.max(16, Math.round(40 * adaptiveDpi.getParticleFactor()));
+    // Floating champagne-gold & rose-petal light motes (THREE.Points), scaled by device tier
+    const pCount = Math.max(16, Math.round(36 * adaptiveDpi.getParticleFactor()));
     const pPos = new Float32Array(pCount * 3);
     const pBase = new Float32Array(pCount * 3);
     const pColor = new Float32Array(pCount * 3);
-    const cGold = new THREE.Color(template.palette.accent);
-    const cPrimary = new THREE.Color(template.palette.primary);
+    const cGold = new THREE.Color(0xd9b277);
+    const cRose = new THREE.Color(0xe295a8);
+    const cPearl = new THREE.Color(0xf2dcc8);
     const cMix = new THREE.Color();
 
     for (let i = 0; i < pCount; i += 1) {
-      const r = 0.85 + Math.random() * 1.65;
+      const r = 0.88 + Math.random() * 1.62;
       const theta = Math.random() * Math.PI * 2;
-      const y = 0.7 + Math.random() * 2.6;
+      const y = 0.72 + Math.random() * 2.55;
       const x = Math.cos(theta) * r;
       const z = Math.sin(theta) * r;
       pPos[i * 3] = x;
@@ -688,7 +688,14 @@ class SharedBouquetRenderer {
       pBase[i * 3] = x;
       pBase[i * 3 + 1] = y;
       pBase[i * 3 + 2] = z;
-      cMix.lerpColors(cGold, cPrimary, Math.random() * 0.5);
+      const roll = Math.random();
+      if (roll < 0.45) {
+        cMix.copy(cGold).lerp(cPearl, Math.random() * 0.35);
+      } else if (roll < 0.85) {
+        cMix.copy(cRose).lerp(cPearl, Math.random() * 0.25);
+      } else {
+        cMix.copy(cPearl);
+      }
       pColor[i * 3] = cMix.r;
       pColor[i * 3 + 1] = cMix.g;
       pColor[i * 3 + 2] = cMix.b;
@@ -698,13 +705,13 @@ class SharedBouquetRenderer {
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     pGeo.setAttribute('color', new THREE.BufferAttribute(pColor, 3));
     const pMat = new THREE.PointsMaterial({
-      size: 0.21,
+      size: 0.17,
       map: textures.bokehSprite,
       vertexColors: true,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.72,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
     const pollenPoints = new THREE.Points(pGeo, pMat);
     stageGroup.add(pollenPoints);
@@ -999,6 +1006,7 @@ class SharedBouquetRenderer {
     }
     const ctx2d = entry.canvas.getContext('2d');
     if (ctx2d) {
+      ctx2d.clearRect(0, 0, destW, destH);
       ctx2d.drawImage(renderer.domElement, 0, 0, destW, destH);
     }
     entry.renderedOnce = true;

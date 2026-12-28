@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import type { ClientInquiry } from '../types';
+import { MAX_PARAM_LENGTH, canPerformThrottledAction, sanitizePlainText } from '../utils/security';
 
 interface InquiryModalProps {
   onClose: () => void;
@@ -34,10 +35,16 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
   }, []);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    const cleanName = name.trim();
-    const cleanEmail = email.trim();
-    const cleanContact = contact.trim();
-    const cleanNotes = notes.trim();
+    if (!canPerformThrottledAction('inquiry_submit', 1500)) {
+      e.preventDefault();
+      setError('Please wait a moment before sending again.');
+      return;
+    }
+
+    const cleanName = sanitizePlainText(name, { maxLength: 80 });
+    const cleanEmail = sanitizePlainText(email, { maxLength: 100 });
+    const cleanContact = sanitizePlainText(contact, { maxLength: 80 });
+    const cleanNotes = sanitizePlainText(notes, { maxLength: MAX_PARAM_LENGTH });
 
     if (!cleanName) {
       e.preventDefault();
@@ -83,17 +90,17 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-[#07040a]/84 p-3 backdrop-blur-md sm:p-5"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-[#1C1917]/40 p-3 backdrop-blur-sm sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="inquiry-modal-title"
     >
-      <div className="animate-modal-3d modal-safe-h flex w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-white/12 bg-[#140d18] shadow-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+      <div className="animate-modal-3d modal-safe-h flex w-full max-w-lg flex-col overflow-hidden rounded-[20px] border border-[#E7E5E4] bg-[#FFFFFF] shadow-xl">
+        <div className="flex items-center justify-between gap-3 border-b border-[#E7E5E4] bg-[#FAF7F2] px-5 py-4">
           <div>
-            <p className="text-xs font-medium text-[#f5d6ba]">Global DFY Setup · $39 / ₹2,999</p>
-            <h2 id="inquiry-modal-title" className="font-display text-lg font-semibold text-white sm:text-xl">
-              🚀 Want Your Own Viral Website &amp; AI Traffic Agent Setup?
+            <p className="text-xs font-medium text-[#BE123C]">Custom Site Setup · $39 / ₹2,999</p>
+            <h2 id="inquiry-modal-title" className="font-editorial-italic text-2xl font-normal text-[#1C1917]">
+              Request your own interactive app
             </h2>
           </div>
 
@@ -104,7 +111,7 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
               onClose();
             }}
             aria-label="Close inquiry modal"
-            className="btn-vibe flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/5 text-[#e5dce1] hover:bg-white/10"
+            className="btn-vibe flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E7E5E4] bg-[#FFFFFF] text-[#57534E] hover:bg-[#F5F5F4] hover:text-[#1C1917]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -113,14 +120,14 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
         <div className="flex-1 overflow-y-auto p-5 sm:p-6">
           {submitted && (
             <div data-testid="inquiry-confirmation" className="space-y-4 py-6 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-[#f45b84]" />
-              <p className="font-display text-xl font-semibold leading-snug text-white sm:text-2xl">
-                ✅ Inquiry Submitted! Complete the quick verification if prompted, and we will reply within 2 hours.
+              <CheckCircle2 className="mx-auto h-12 w-12 text-[#BE123C]" />
+              <p className="font-editorial-italic text-2xl font-normal leading-snug text-[#1C1917] sm:text-3xl">
+                Inquiry submitted — we will reply within 2 hours.
               </p>
-              <p className="text-sm leading-relaxed text-[#d4c3cb]">
+              <p className="text-sm leading-relaxed text-[#57534E]">
                 Thanks, {submitted.name}. Your reference is{' '}
-                <span className="font-mono-code text-[#f5d6ba]">{submitted.id}</span> for{' '}
-                <span className="text-white">{submitted.packageTier}</span>.
+                <span className="font-mono-code text-[#1C1917]">{submitted.id}</span> for{' '}
+                <span className="text-[#1C1917]">{submitted.packageTier}</span>.
               </p>
               <button
                 type="button"
@@ -128,9 +135,9 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
                   onVibe(e);
                   onClose();
                 }}
-                className="btn-vibe btn-rose-glow min-h-[46px] rounded-xl px-6 py-2.5 text-sm font-semibold text-white"
+                className="btn-vibe min-h-[44px] rounded-full bg-[#1C1917] px-6 py-2 text-sm font-medium text-[#FFFFFF]"
               >
-                Back to BloomVibe3D
+                Back to BloomVibe
               </button>
             </div>
           )}
@@ -147,12 +154,12 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
             <input type="hidden" name="_template" value="table" />
             <input type="hidden" name="_captcha" value="false" />
 
-            <p className="text-sm leading-relaxed text-[#d4c3cb]">
-              Launch a custom mobile-first viral interactive web app paired with an automated AI content &amp; traffic agent setup.
+            <p className="text-sm leading-relaxed text-[#57534E]">
+              Launch a custom mobile-first interactive web app paired with an automated content &amp; traffic setup.
             </p>
 
             <div>
-              <label htmlFor="inq-name" className="mb-1 block text-xs font-medium text-[#e9dce2]">
+              <label htmlFor="inq-name" className="mb-1 block text-xs font-medium text-[#57534E]">
                 Full Name
               </label>
               <input
@@ -164,13 +171,13 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Jordan Taylor"
-                className="w-full rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm text-white placeholder-[#8e7c86] outline-none focus:border-[#f45b84]"
+                className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
               />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="inq-email" className="mb-1 block text-xs font-medium text-[#e9dce2]">
+                <label htmlFor="inq-email" className="mb-1 block text-xs font-medium text-[#57534E]">
                   Email Address
                 </label>
                 <input
@@ -182,12 +189,12 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@domain.com"
-                  className="w-full rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm text-white placeholder-[#8e7c86] outline-none focus:border-[#f45b84]"
+                  className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                 />
               </div>
 
               <div>
-                <label htmlFor="inq-contact" className="mb-1 block text-xs font-medium text-[#e9dce2]">
+                <label htmlFor="inq-contact" className="mb-1 block text-xs font-medium text-[#57534E]">
                   WhatsApp / Telegram Username
                 </label>
                 <input
@@ -199,13 +206,13 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
                   placeholder="+44 7700 900123 or @username"
-                  className="w-full rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm text-white placeholder-[#8e7c86] outline-none focus:border-[#f45b84]"
+                  className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="inq-package" className="mb-1 block text-xs font-medium text-[#e9dce2]">
+              <label htmlFor="inq-package" className="mb-1 block text-xs font-medium text-[#57534E]">
                 Preferred Package ($39 International / ₹2,999 India)
               </label>
               <select
@@ -214,7 +221,7 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
                 name="package"
                 value={packageTier}
                 onChange={(e) => setPackageTier(e.target.value)}
-                className="w-full rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#f45b84]"
+                className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1917] outline-none focus:border-[#1C1917]/40"
               >
                 {PACKAGE_OPTIONS.map((pkg) => (
                   <option key={pkg} value={pkg}>
@@ -225,7 +232,7 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
             </div>
 
             <div>
-              <label htmlFor="inq-notes" className="mb-1 block text-xs font-medium text-[#e9dce2]">
+              <label htmlFor="inq-notes" className="mb-1 block text-xs font-medium text-[#57534E]">
                 Project Notes (Optional)
               </label>
               <textarea
@@ -233,15 +240,16 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
                 data-testid="inq-notes-input"
                 name="message"
                 rows={3}
+                maxLength={MAX_PARAM_LENGTH}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Share your niche, custom domain idea, or preferred package notes..."
-                className="w-full resize-none rounded-xl border border-white/14 bg-[#1d1324] px-3.5 py-2.5 text-sm text-white placeholder-[#8e7c86] outline-none focus:border-[#f45b84]"
+                className="w-full resize-none rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
               />
             </div>
 
             {error && (
-              <p role="alert" className="rounded-lg border border-rose-400/35 bg-rose-500/12 px-3 py-2 text-xs text-rose-200">
+              <p role="alert" className="rounded-lg border border-[#BE123C]/25 bg-[#FFF1F2] px-3 py-2 text-xs text-[#BE123C]">
                 {error}
               </p>
             )}
@@ -249,7 +257,7 @@ export function InquiryModal({ onClose, onVibe }: InquiryModalProps) {
             <button
               type="submit"
               data-testid="inq-submit-btn"
-              className="btn-vibe btn-rose-glow flex min-h-[48px] w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-semibold text-white"
+              className="btn-vibe flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#1C1917] px-4 py-3 text-sm font-medium text-[#FFFFFF] hover:bg-[#292524]"
             >
               Send Inquiry ($39 / ₹2,999 Setup)
             </button>

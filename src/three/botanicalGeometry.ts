@@ -470,39 +470,39 @@ export function buildCoutureWrapGroup(
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // Deep luxury charcoal-plum outer wrapping paper tinted delicately by template palette
-  const outerWrapColor = new THREE.Color(0x160f19).lerp(new THREE.Color(palette.bgFrom), 0.35);
+  // Warm boutique linen-kraft outer wrapping paper tinted softly by template palette
+  const outerWrapColor = new THREE.Color(0xc9b4a4).lerp(new THREE.Color(palette.primary), 0.16);
   const outerMat = new THREE.MeshPhysicalMaterial({
     color: outerWrapColor,
-    roughness: 0.62,
-    metalness: 0.08,
-    sheen: 0.6,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(palette.primary).multiplyScalar(0.65),
+    roughness: 0.78,
+    metalness: 0.02,
+    sheen: 0.42,
+    sheenRoughness: 0.68,
+    sheenColor: new THREE.Color(0xfff5ec),
     bumpMap: textures.wrapPaperBump,
-    bumpScale: 0.014,
+    bumpScale: 0.016,
     side: THREE.DoubleSide,
   });
 
   // Rich brushed champagne-gold edge trim
   const goldMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xe6c39a),
+    color: new THREE.Color(0xdcb47e),
     roughness: 0.24,
-    metalness: 0.92,
-    clearcoat: 0.55,
+    metalness: 0.88,
+    clearcoat: 0.5,
   });
 
-  // Soft muted ivory-blush inner tissue paper
-  const tissueColor = new THREE.Color(0xeaded6).lerp(new THREE.Color(palette.secondary), 0.22);
+  // Airy ivory-blush inner tissue paper
+  const tissueColor = new THREE.Color(0xfaf3ee).lerp(new THREE.Color(palette.secondary), 0.14);
   const tissueMat = new THREE.MeshPhysicalMaterial({
     color: tissueColor,
-    roughness: 0.78,
-    metalness: 0.02,
-    sheen: 0.4,
+    roughness: 0.82,
+    metalness: 0.01,
+    sheen: 0.35,
     sheenRoughness: 0.75,
-    sheenColor: new THREE.Color(0xfff5ec),
+    sheenColor: new THREE.Color(0xffffff),
     bumpMap: textures.wrapPaperBump,
-    bumpScale: 0.01,
+    bumpScale: 0.012,
     side: THREE.DoubleSide,
   });
 

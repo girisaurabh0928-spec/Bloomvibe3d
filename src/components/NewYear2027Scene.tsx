@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Code2, Copy, Eye, Share2, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Code2, Eye, Share2, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { NewYearInlineStripAd } from './AdsterraUnits';
+import { ActionDock } from './ActionDock';
 import {
   NEW_YEAR_PRESETS,
   buildNewYearShareMessage,
@@ -25,9 +26,23 @@ import {
   type Fireworks2DController,
 } from '../utils/fireworks2dCanvas';
 import { trackEvent } from '../utils/analytics';
+import {
+  MAX_PARAM_LENGTH,
+  canPerformThrottledAction,
+  sanitizeShareText,
+} from '../utils/security';
+import {
+  sanitizeRecipientInput,
+  sanitizeRecipientName,
+} from '../data/seasonalHub';
 
 interface NewYear2027SceneProps {
   initialPresetIndex?: number;
+  customWish?: string;
+  recipientName?: string;
+  onRecipientNameChange?: (name: string) => void;
+  isReceiverLink?: boolean;
+  onSendBackBouquet?: () => void;
   paused?: boolean;
   onPresetChange?: (index: number) => void;
   onPreviewGiftBox?: (presetIndex: number) => void;
@@ -38,6 +53,11 @@ interface NewYear2027SceneProps {
 
 export function NewYear2027Scene({
   initialPresetIndex = 0,
+  customWish,
+  recipientName: externalRecipientName,
+  onRecipientNameChange,
+  isReceiverLink = false,
+  onSendBackBouquet,
   paused = false,
   onPresetChange,
   onPreviewGiftBox,
@@ -46,6 +66,13 @@ export function NewYear2027Scene({
   onBackToBouquets,
 }: NewYear2027SceneProps) {
   const [presetIdx, setPresetIdx] = useState(initialPresetIndex);
+  const [wishOverride, setWishOverride] = useState(() =>
+    sanitizeShareText(customWish, MAX_PARAM_LENGTH),
+  );
+  const [localRecipientName, setLocalRecipientName] = useState(() =>
+    sanitizeRecipientName(externalRecipientName),
+  );
+  const [showBookmarkTip, setShowBookmarkTip] = useState(false);
   const [copied, setCopied] = useState(false);
   const [soundOn, setSoundOn] = useState(isFireworksSoundEnabled);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -60,22 +87,37 @@ export function NewYear2027Scene({
     setPresetIdx(initialPresetIndex);
   }, [initialPresetIndex]);
 
-  const activeMessage = NEW_YEAR_PRESETS[presetIdx] ?? NEW_YEAR_PRESETS[0];
+  useEffect(() => {
+    setWishOverride(sanitizeShareText(customWish, MAX_PARAM_LENGTH));
+  }, [customWish]);
+
+  useEffect(() => {
+    if (externalRecipientName !== undefined) {
+      setLocalRecipientName(sanitizeRecipientName(externalRecipientName));
+    }
+  }, [externalRecipientName]);
+
+  const effectiveRecipient = sanitizeRecipientName(
+    externalRecipientName !== undefined ? externalRecipientName : localRecipientName,
+  );
+
+  const handleRecipientChange = (raw: string) => {
+    const clean = sanitizeRecipientInput(raw);
+    setLocalRecipientName(clean);
+    onRecipientNameChange?.(clean);
+  };
+
+  const activeMessage = wishOverride || NEW_YEAR_PRESETS[presetIdx] || NEW_YEAR_PRESETS[0];
 
   const shareUrl = useMemo(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://bloomvibe3d.app';
     const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
-    return buildNewYearShareUrl(origin, pathname, presetIdx);
-  }, [presetIdx]);
+    return buildNewYearShareUrl(origin, pathname, presetIdx, effectiveRecipient);
+  }, [presetIdx, effectiveRecipient]);
 
   const shareMessage = useMemo(
     () => buildNewYearShareMessage(shareUrl, activeMessage),
     [shareUrl, activeMessage],
-  );
-
-  const whatsappUrl = useMemo(
-    () => `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
-    [shareMessage],
   );
 
   useEffect(() => {
@@ -156,6 +198,7 @@ export function NewYear2027Scene({
   };
 
   const handleSelectPreset = (idx: number) => {
+    setWishOverride('');
     setPresetIdx(idx);
     onPresetChange?.(idx);
     unlockFireworksAudio();
@@ -185,16 +228,8 @@ export function NewYear2027Scene({
     window.setTimeout(() => setCopied(false), 2200);
   }, [shareMessage]);
 
-  const handleCopy = async () => {
-    trackEvent('bouquet_shared', {
-      template_id: 'newyear2027',
-      template_name: 'New Year 2027',
-      method: 'copy',
-    });
-    await copyPayload();
-  };
-
   const handleShare = async () => {
+    if (!canPerformThrottledAction('ny_share_copy')) return;
     trackEvent('bouquet_shared', {
       template_id: 'newyear2027',
       template_name: 'New Year 2027',
@@ -221,7 +256,7 @@ export function NewYear2027Scene({
       className={
         fullScreenReveal
           ? 'fixed inset-0 z-[82] flex flex-col bg-[#02040a] pb-[70px]'
-          : 'mx-auto flex w-full max-w-7xl flex-col pb-[78px] pt-1 min-[769px]:pt-2 min-[769px]:pb-[70px]'
+          : 'mx-auto flex w-full max-w-5xl flex-col pb-[78px] pt-1 min-[769px]:pb-[70px]'
       }
     >
       {/* Ultra-Cinematic 3D Waterfront Pyrotechnic & Drone Light Show Stage */}
@@ -229,10 +264,10 @@ export function NewYear2027Scene({
         data-testid="newyear-sky-stage"
         onPointerDown={handleSkyPointerDown}
         onPointerMove={handleSkyPointerMove}
-        className={`contain-layout-paint relative order-1 w-full cursor-crosshair overflow-hidden select-none bg-[#02040a] ${
+        className={`contain-layout-paint relative order-1 w-full cursor-crosshair overflow-hidden select-none bg-[#04060c] ${
           fullScreenReveal
             ? 'flex-1'
-            : 'h-[38dvh] min-h-[210px] rounded-2xl border border-[#FFE599]/18 shadow-[0_32px_90px_rgba(0,0,0,0.9)] min-[769px]:h-auto min-[769px]:min-h-[66vh] min-[769px]:rounded-3xl'
+            : 'bv-stage-frame h-[52dvh] min-h-[300px] rounded-[20px] border min-[769px]:h-[58dvh] min-[769px]:max-h-[500px]'
         }`}
       >
         <canvas
@@ -247,26 +282,42 @@ export function NewYear2027Scene({
           className="pointer-events-none absolute inset-0 z-[5] block h-full w-full"
         />
 
-        {/* Crisp gold headline layered cleanly IN FRONT of z-[5] fireworks with dark outer halo & 2.4s zoom pulse */}
-        <div className="pointer-events-none absolute inset-x-0 top-[26%] z-[20] flex flex-col items-center justify-center px-3 text-center min-[769px]:top-[28%]">
+        {/* Subtle bottom edge vignette melting seamlessly into the #09090B obsidian page */}
+        {!fullScreenReveal && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-[12] h-20 bg-gradient-to-t from-[#09090B]/70 to-transparent"
+          />
+        )}
+
+        {/* Clean, bold, gently zooming HAPPY NEW YEAR 2027 headline centered over fireworks */}
+        <div className="pointer-events-none absolute inset-x-0 top-[28%] z-[20] flex flex-col items-center justify-center px-3 text-center min-[769px]:top-[30%]">
+          {effectiveRecipient && (
+            <p
+              data-testid="ny-crafted-for-badge"
+              className="badge-crafted-gold mb-2.5 max-w-full truncate rounded-full px-3.5 py-1 text-xs font-medium lowercase sm:px-4 sm:py-1.5 sm:text-sm"
+            >
+              crafted for {effectiveRecipient}
+            </p>
+          )}
           <h1
             data-testid="newyear-headline"
             className="animate-ny-title-pulse flex flex-col items-center leading-none select-none"
           >
             <span
               data-testid="newyear-headline-top"
-              className="ny-subtitle-crisp text-[18px] font-black tracking-[0.22em] uppercase sm:text-[26px] min-[769px]:text-[34px]"
+              className="ny-subtitle-crisp text-[20px] font-black tracking-[0.22em] uppercase sm:text-[28px] min-[769px]:text-[36px]"
             >
               HAPPY NEW YEAR
             </span>
-            <span className="ny-title-shadow mt-1 text-[46px] font-black tracking-[0.12em] text-[#FFD86B] sm:text-[64px] min-[769px]:text-[84px]">
+            <span className="ny-title-shadow mt-1.5 text-[52px] font-black tracking-[0.12em] text-[#FFD86B] sm:text-[72px] min-[769px]:text-[92px]">
               2027
             </span>
           </h1>
         </div>
 
-        {/* Top overlay bar (Back button on fullscreen reveal + floating Sound On/Off toggle icon) */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 py-2 min-[769px]:px-5 min-[769px]:py-4">
+        {/* Minimal frosted icon buttons at top corners */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between p-3 min-[769px]:p-4">
           {fullScreenReveal ? (
             <button
               type="button"
@@ -276,156 +327,144 @@ export function NewYear2027Scene({
                 e.stopPropagation();
                 onBackToBouquets?.();
               }}
-              className="pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/[0.16] bg-[#040812]/62 px-4 text-xs font-medium tracking-wide text-[#f5efe0] backdrop-blur-xl transition hover:border-[#FFE599]/45 hover:bg-white/[0.12]"
+              aria-label="Back to BloomVibe"
+              className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#09090B]/55 px-3.5 text-xs font-medium text-[#FAFAFA] backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.12]"
             >
               <span aria-hidden="true">←</span>
-              <span>BloomVibe3D</span>
+              <span>BloomVibe</span>
             </button>
           ) : (
             <button
               type="button"
               data-testid="newyear-replay-pill"
+              aria-label="Replay fireworks show"
+              title="Replay show"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleReplayFinale}
-              className="pointer-events-auto inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-[#FFE599]/28 bg-[#040812]/66 px-2.5 text-[10px] font-medium tracking-[0.14em] text-[#FFE599] uppercase backdrop-blur-xl transition hover:border-[#FFE599]/60 hover:bg-[#FFE599]/14 min-[769px]:min-h-[34px] min-[769px]:px-3.5 min-[769px]:tracking-[0.16em]"
+              className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-[#09090B]/55 text-[#FFE599] backdrop-blur-md transition hover:border-[#FFE599]/50 hover:bg-white/[0.12]"
             >
-              <Sparkles className="h-3 w-3" />
-              <span>Replay Show</span>
+              <Sparkles className="h-4 w-4" />
             </button>
           )}
 
-          <div className="flex items-center gap-2">
-            {fullScreenReveal && (
-              <span className="hidden font-mono-code rounded-full border border-[#FFE599]/28 bg-[#040812]/62 px-3.5 py-1 text-[10px] tracking-[0.22em] text-[#FFE599] uppercase backdrop-blur-xl sm:inline-block">
-                Grand Finale
-              </span>
-            )}
-            <button
-              type="button"
-              data-testid="newyear-sound-toggle"
-              aria-label={soundOn ? 'Mute fireworks sound effects' : 'Enable fireworks sound effects'}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={handleToggleSound}
-              className="pointer-events-auto inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-[#FFE599]/35 bg-[#040812]/72 px-2.5 text-[11px] font-medium tracking-wide text-[#FFE599] backdrop-blur-xl transition hover:border-[#FFE599]/70 hover:bg-[#FFE599]/16 min-[769px]:min-h-[34px] min-[769px]:px-3"
-            >
-              {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 opacity-75" />}
-              <span>{soundOn ? 'Sound On' : 'Muted'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Active preset wish & tap hint resting delicately over the lower ocean reflection */}
-        <div
-          className={`pointer-events-none absolute inset-x-0 z-[15] flex flex-col items-center px-3 text-center min-[769px]:px-4 ${
-            fullScreenReveal ? 'bottom-[74px]' : 'bottom-2 min-[769px]:bottom-5'
-          }`}
-        >
-          <p
-            data-testid="newyear-active-message"
-            className="max-w-full truncate rounded-full border border-[#FFE599]/24 bg-[#040812]/64 px-3 py-1 text-[11px] font-medium tracking-[0.02em] text-[#FFF6DC] backdrop-blur-md min-[769px]:px-4 min-[769px]:py-1.5 min-[769px]:text-sm"
+          <button
+            type="button"
+            data-testid="newyear-sound-toggle"
+            aria-label={soundOn ? 'Mute fireworks sound effects' : 'Enable fireworks sound effects'}
+            title={soundOn ? 'Mute sound' : 'Unmute sound'}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={handleToggleSound}
+            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.14] bg-[#09090B]/55 text-[#FAFAFA] backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.12]"
           >
-            {activeMessage}
-          </p>
-          <p className="mt-1 font-mono-code text-[8px] tracking-[0.12em] text-[#dcd2bc]/78 uppercase min-[769px]:mt-2 min-[769px]:text-[10px] min-[769px]:tracking-[0.18em]">
-            Tap or hold anywhere to fire Finale Volley rockets
-          </p>
+            {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 opacity-70" />}
+          </button>
         </div>
 
         {/* Floating minimal action bar during receiver full-screen gift reveal */}
         {fullScreenReveal && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-wrap items-center justify-center gap-2.5 px-4 safe-pb">
-            <button
-              type="button"
-              data-testid="newyear-finale-btn"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={handleReplayFinale}
-              className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#FFE599]/40 bg-[#FFE599]/14 px-5 text-xs font-semibold text-[#FFF6DA] backdrop-blur-xl transition hover:bg-[#FFE599]/22"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[#FFE599]" />
-              <span>Launch Finale</span>
-            </button>
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-4 safe-pb">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {isReceiverLink && onSendBackBouquet && (
+                <button
+                  type="button"
+                  data-testid="ny-send-back-bouquet-btn"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSendBackBouquet();
+                  }}
+                  className="btn-send-back-glow pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-xs font-bold transition hover:brightness-105"
+                >
+                  <span>🌹 Send a Free 3D Bouquet Back</span>
+                </button>
+              )}
 
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleShare();
-              }}
-              className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-white/[0.18] bg-[#040812]/65 px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              <span>{copied ? 'Link Copied!' : 'Send Back 2027'}</span>
-            </button>
+              <button
+                type="button"
+                data-testid="newyear-finale-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleReplayFinale}
+                className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#FFE599]/40 bg-[#FFE599]/14 px-5 text-xs font-semibold text-[#FFF6DA] backdrop-blur-xl transition hover:bg-[#FFE599]/22"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#FFE599]" />
+                <span>Launch Finale</span>
+              </button>
+
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleShare();
+                }}
+                className="pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-full border border-white/[0.18] bg-[#040812]/65 px-5 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/[0.14]"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                <span>{copied ? 'Link Copied!' : 'Send Back 2027'}</span>
+              </button>
+            </div>
+
+            {isReceiverLink && (
+              <div className="pointer-events-auto flex flex-col items-center gap-1">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowBookmarkTip((prev) => !prev);
+                  }}
+                  className="text-[11px] font-medium text-[#FFE599]/90 underline decoration-[#FFE599]/40 underline-offset-4 hover:text-[#FFF8DC]"
+                >
+                  Bookmark for Next Occasion ⭐
+                </button>
+                {showBookmarkTip && (
+                  <span className="rounded-lg bg-[#040812]/85 px-2.5 py-1 text-[10px] text-[#f5e6c8]">
+                    Press Ctrl+D / ⌘D or Share → Add to Home Screen
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Glowing Primary Action Row directly below 3D card on mobile (zero black gap) */}
+      {/* Single sleek pill ActionDock right below stage */}
       {!fullScreenReveal && (
-        <div
-          data-testid="newyear-mobile-primary-actions"
-          className="relative z-20 order-2 mt-2.5 grid grid-cols-2 gap-2.5 opacity-100 min-[769px]:hidden"
-        >
-          <button
-            type="button"
-            data-testid="newyear-mobile-share-btn"
-            onClick={() => void handleShare()}
-            className="btn-glow-gold flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold tracking-[-0.01em] opacity-100 transition-transform active:scale-[0.98]"
-          >
-            <span className="whitespace-nowrap">
-              {copied ? 'Link Copied! ✨' : 'Share Surprise 🚀'}
-            </span>
-          </button>
-
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="newyear-mobile-whatsapp-btn"
-            onClick={() =>
-              trackEvent('bouquet_shared', {
-                template_id: 'newyear2027',
-                template_name: 'New Year 2027',
-                method: 'whatsapp',
-              })
-            }
-            className="btn-glow-whatsapp flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold tracking-[-0.01em] opacity-100 transition-transform active:scale-[0.98]"
-          >
-            <span className="whitespace-nowrap">Send on WhatsApp 💬</span>
-          </a>
-        </div>
-      )}
-
-      {/* 320x50 Adsterra banner immediately 10px below the two glowing buttons on mobile (and below desktop controls) */}
-      {!fullScreenReveal && (
-        <NewYearInlineStripAd
-          active={!paused}
-          className="order-3 mt-[10px] min-[769px]:order-4 min-[769px]:mt-4"
+        <ActionDock
+          recipientName={externalRecipientName !== undefined ? externalRecipientName : localRecipientName}
+          onRecipientNameChange={handleRecipientChange}
+          shareUrl={shareUrl}
+          shareTitle="Happy New Year 2027"
+          shareText={activeMessage}
+          analyticsId="newyear2027"
+          analyticsName="New Year 2027"
+          className="order-2 mt-4"
         />
       )}
 
-      {/* Remaining New Year controls right below the 320x50 bar on mobile (and right below 3D card on desktop) */}
+      {/* 320x50 Adsterra banner cleanly framed directly below ActionDock */}
+      {!fullScreenReveal && (
+        <NewYearInlineStripAd active={!paused} className="order-3 mt-3" />
+      )}
+
+      {/* Auto-matched wishes & tools card below inline ad */}
       {!fullScreenReveal && (
         <div
           data-testid="newyear-share-panel"
-          className="contain-layout-paint order-4 mt-3 rounded-3xl border border-white/[0.09] bg-[#070b14]/92 p-4 shadow-2xl backdrop-blur-xl min-[769px]:order-3 min-[769px]:mt-4 sm:p-6"
+          className="contain-layout-paint bv-surface order-4 mt-4 rounded-[20px] border p-4 sm:p-6"
         >
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="font-mono-code text-[10px] tracking-[0.24em] text-[#FFE599]/85 uppercase">
-                Zero-Typing 1-Click Share
-              </p>
-              <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[#F8F5EE] sm:text-xl">
-                Choose a New Year 2027 Wish
+              <h2 className="font-editorial-italic bv-ink text-2xl font-normal tracking-[-0.01em] sm:text-3xl">
+                Choose a wish
               </h2>
             </div>
-            <p className="truncate font-mono-code text-[11px] text-[#A8A49B]">
+            <p className="bv-ink-muted truncate font-mono-code text-[11px]">
               {shareUrl}
             </p>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {NEW_YEAR_PRESETS.map((msg, idx) => {
               const selected = idx === presetIdx;
               return (
@@ -434,16 +473,16 @@ export function NewYear2027Scene({
                   type="button"
                   data-testid={`newyear-preset-${idx}`}
                   onClick={() => handleSelectPreset(idx)}
-                  className={`flex min-h-[48px] items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm transition ${
+                  className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition sm:text-sm ${
                     selected
-                      ? 'border-[#FFE599]/60 bg-[#FFE599]/[0.1] text-[#FFF8E6] shadow-[0_0_24px_rgba(255,229,153,0.14)]'
-                      : 'border-white/[0.09] bg-white/[0.025] text-[#D8D4CC] hover:border-white/22 hover:bg-white/[0.055]'
+                      ? 'bv-btn-primary border-transparent'
+                      : 'bv-surface-subtle bv-ink-secondary hover:opacity-95'
                   }`}
                 >
-                  <span className="pr-3 font-medium">{msg}</span>
+                  <span className="pr-3 font-normal">{msg}</span>
                   <span
-                    className={`h-2 w-2 shrink-0 rounded-full transition ${
-                      selected ? 'bg-[#FFE599]' : 'bg-white/15'
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full transition ${
+                      selected ? 'bg-current' : 'bg-current opacity-30'
                     }`}
                   />
                 </button>
@@ -451,27 +490,7 @@ export function NewYear2027Scene({
             })}
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5 min-[769px]:grid-cols-5">
-            <button
-              type="button"
-              data-testid="newyear-copy-btn"
-              onClick={() => void handleCopy()}
-              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFE599]/45 bg-[linear-gradient(135deg,#FFE599_0%,#D4AC5A_100%)] px-3.5 text-xs font-semibold text-[#110e07] shadow-[0_8px_26px_rgba(255,229,153,0.2)] transition hover:brightness-105"
-            >
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              <span>{copied ? 'Copied!' : 'Copy Link'}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="newyear-share-btn"
-              onClick={() => void handleShare()}
-              className="btn-glow-gold hidden min-h-[44px] items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-extrabold opacity-100 transition-transform active:scale-[0.98] min-[769px]:flex"
-            >
-              <Share2 className="h-4 w-4" />
-              <span>Share Surprise 🚀</span>
-            </button>
-
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="newyear-see-code-btn"
@@ -482,36 +501,19 @@ export function NewYear2027Scene({
                 });
                 onOpenCodeModal?.(shareUrl, activeMessage);
               }}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#FFE599]/28 bg-white/[0.05] px-3.5 text-xs font-semibold text-[#FFF1BA] transition hover:border-[#FFE599]/55 hover:bg-[#FFE599]/[0.1]"
+              className="btn-vibe bv-btn-outline flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-4 text-xs font-medium"
             >
-              <Code2 className="h-4 w-4 text-[#FFE599]" />
-              <span className="whitespace-nowrap">See Code 💻</span>
+              <Code2 className="h-3.5 w-3.5" />
+              <span>See Code</span>
             </button>
-
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="newyear-whatsapp-btn"
-              onClick={() =>
-                trackEvent('bouquet_shared', {
-                  template_id: 'newyear2027',
-                  template_name: 'New Year 2027',
-                  method: 'whatsapp',
-                })
-              }
-              className="btn-glow-whatsapp hidden min-h-[44px] items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-extrabold opacity-100 transition-transform active:scale-[0.98] min-[769px]:flex"
-            >
-              <span>Send on WhatsApp 💬</span>
-            </a>
 
             <button
               type="button"
               data-testid="newyear-preview-gift-btn"
               onClick={() => onPreviewGiftBox?.(presetIdx)}
-              className="col-span-2 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFE599]/28 bg-[#FFE599]/[0.07] px-3.5 text-xs font-semibold text-[#FFE599] transition hover:bg-[#FFE599]/[0.14] min-[769px]:col-span-1"
+              className="btn-vibe bv-btn-outline flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-4 text-xs font-medium"
             >
-              <Eye className="h-4 w-4" />
+              <Eye className="h-3.5 w-3.5" />
               <span>Preview Gift Box</span>
             </button>
           </div>

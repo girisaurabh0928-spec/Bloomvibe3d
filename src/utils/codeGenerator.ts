@@ -1,9 +1,16 @@
 import type { BloomTemplate } from '../types';
 import { formatTemplateNumber } from '../data/templates';
+import { escapeHtml } from './security';
 
 export function generateHtmlCode(template: BloomTemplate): string {
   const { primary, secondary, accent, stem, bgFrom, bgTo } = template.palette;
   const num = formatTemplateNumber(template.id);
+  const safeName = escapeHtml(template.name);
+  const safeHeadline = escapeHtml(template.headline);
+  const safeSubtitle = escapeHtml(template.subtitle);
+  const safeMessage = escapeHtml(template.defaultMessage);
+  const safeYes = escapeHtml(template.yesLabel ?? 'Yes 💖');
+  const safeNo = escapeHtml(template.noLabel ?? 'No 😅');
 
   if (template.kind === 'uncatchable') {
     return `<!doctype html>
@@ -11,7 +18,7 @@ export function generateHtmlCode(template: BloomTemplate): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>#${num} ${template.name} — BloomVibe3D</title>
+  <title>#${num} ${safeName} — BloomVibe3D</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -60,11 +67,11 @@ export function generateHtmlCode(template: BloomTemplate): string {
 </head>
 <body>
   <div class="card">
-    <h1>${template.headline}</h1>
-    <p>${template.subtitle}</p>
+    <h1>${safeHeadline}</h1>
+    <p>${safeSubtitle}</p>
     <div class="arena" id="arena">
-      <button id="yesBtn">${template.yesLabel ?? 'Yes 💖'}</button>
-      <button id="noBtn">${template.noLabel ?? 'No 😅'}</button>
+      <button id="yesBtn">${safeYes}</button>
+      <button id="noBtn">${safeNo}</button>
     </div>
   </div>
   <script>
@@ -90,8 +97,12 @@ export function generateHtmlCode(template: BloomTemplate): string {
     });
 
     yesBtn.addEventListener('click', () => {
-      document.querySelector('.card').innerHTML =
-        '<h1>Best decision ever!</h1><p>${template.defaultMessage}</p>';
+      const card = document.querySelector('.card');
+      const h1 = document.createElement('h1');
+      h1.textContent = 'Best decision ever!';
+      const p = document.createElement('p');
+      p.textContent = ${JSON.stringify(template.defaultMessage)};
+      card.replaceChildren(h1, p);
     });
   </script>
 </body>
@@ -103,7 +114,7 @@ export function generateHtmlCode(template: BloomTemplate): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>#${num} ${template.name} — BloomVibe3D</title>
+  <title>#${num} ${safeName} — BloomVibe3D</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -127,8 +138,8 @@ export function generateHtmlCode(template: BloomTemplate): string {
 <body>
   <canvas id="bloom"></canvas>
   <div class="note">
-    <h1>${template.headline}</h1>
-    <p>${template.defaultMessage}</p>
+    <h1>${safeHeadline}</h1>
+    <p>${safeMessage}</p>
   </div>
   <script>
     const canvas = document.getElementById('bloom');

@@ -16,6 +16,8 @@ interface Bouquet3DViewportProps {
   initialElapsed?: number;
   paused?: boolean;
   replaySignal?: number;
+  craftedForName?: string;
+  glowStyle?: React.CSSProperties;
   className?: string;
   viewportClassName?: string;
   onPhaseChange?: (phase: 'stems' | 'petals' | 'sway') => void;
@@ -33,6 +35,8 @@ export function Bouquet3DViewport({
   initialElapsed = 0,
   paused = false,
   replaySignal = 0,
+  craftedForName,
+  glowStyle,
   className = '',
   viewportClassName,
   onPhaseChange,
@@ -179,17 +183,18 @@ export function Bouquet3DViewport({
       data-testid="bouquet-3d-viewport"
       data-bloom-phase={phase}
       data-paused={String(paused || !inView)}
-      className={`contain-layout-paint relative w-full overflow-hidden rounded-2xl border border-white/12 bg-[#110a15] ${className}`}
+      style={glowStyle}
+      className={`contain-layout-paint card-3d-aura relative w-full overflow-hidden rounded-[20px] border border-[#E7E5E4] ${className}`}
     >
       {/* Dedicated isolated WebGL canvas container (zero sibling backdrop-filter over canvas) */}
       {webglFailed ? (
         <div
-          className={`flex flex-col items-center justify-center bg-[#0d0812] px-6 text-center ${
+          className={`flex flex-col items-center justify-center px-6 text-center ${
             viewportClassName ?? (compact ? 'h-[310px] w-full' : 'h-[400px] w-full sm:h-[460px]')
           }`}
         >
-          <p className="font-display text-lg font-semibold text-[#ffd8e2]">{template.name}</p>
-          <p className="mt-1 text-xs text-[#cbbcc3]">
+          <p className="font-editorial-italic text-2xl font-normal text-[#1C1917]">{template.name}</p>
+          <p className="mt-1 text-xs text-[#57534E]">
             3D WebGL preview is unavailable on this browser context.
           </p>
         </div>
@@ -202,42 +207,54 @@ export function Bouquet3DViewport({
         />
       )}
 
-      {/* Subtle top-left minimal spec label (solid translucent rgba, no backdrop-filter) */}
-      <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-[#0d0910]/80 px-2.5 py-1 text-[11px] font-medium text-[#f5d6ba]">
-        <span className="font-mono-code">#{formatTemplateNumber(template.id)}</span>
-        <span className="mx-1.5 opacity-50">·</span>
-        <span>Drag 360°</span>
+      {/* Frosted white/stone top-left minimal spec label */}
+      <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-[#E7E5E4]/90 bg-white/85 px-2.5 py-1 text-[10px] font-medium text-[#57534E] backdrop-blur-md">
+        <span className="font-mono-code text-[#1C1917]">#{formatTemplateNumber(template.id)}</span>
+        <span className="mx-1.5 opacity-40">·</span>
+        <span>drag 360°</span>
       </div>
+
+      {/* Subtle frosted recipient badge over the warm studio scene */}
+      {craftedForName && (
+        <div className="pointer-events-none absolute inset-x-3 top-11 z-20 flex justify-center sm:top-3">
+          <p
+            data-testid="crafted-for-badge"
+            className="max-w-full truncate rounded-full border border-[#E7E5E4]/90 bg-white/85 px-3.5 py-1 text-xs font-medium tracking-[0.01em] text-[#1C1917] lowercase backdrop-blur-md sm:px-4 sm:py-1.5 sm:text-sm"
+          >
+            crafted for {craftedForName}
+          </p>
+        </div>
+      )}
 
       {/* Dedication caption placed cleanly at bottom without obstructing center blooms */}
       {showDedication && !showControls && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0d0910] via-[#0d0910]/72 to-transparent px-4 pb-4 pt-12 text-center">
-          <p className="font-display text-lg font-semibold text-[#ffd8e2] sm:text-2xl">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#F6EFE8]/95 via-[#F6EFE8]/68 to-transparent px-4 pb-4 pt-12 text-center">
+          <p className="font-editorial-italic text-xl font-normal text-[#1C1917] sm:text-2xl">
             {dedicationText}
           </p>
           {message && (
-            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#e8d9e0] sm:text-sm">
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#57534E] sm:text-sm">
               {message}
             </p>
           )}
           {fromName && (
-            <p className="mt-1 text-xs font-medium text-[#f5d6ba]">
+            <p className="mt-1 text-xs font-medium text-[#BE123C]">
               With love, {fromName}
             </p>
           )}
         </div>
       )}
 
-      {/* Collapsible Bottom Control Dock (Cinema / Zen Mode) — solid rgba, zero blur over WebGL */}
+      {/* Collapsible Bottom Control Dock — frosted white/stone styling over warm ivory studio */}
       {showControls && !webglFailed && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center px-3">
           {showDedication && (
-            <div className="mb-2 text-center drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
-              <p className="font-display text-base font-semibold text-[#ffd8e2] sm:text-xl">
+            <div className="mb-2 rounded-full bg-white/65 px-3 py-0.5 text-center backdrop-blur-sm">
+              <p className="font-editorial-italic text-lg font-normal text-[#1C1917] sm:text-xl">
                 {dedicationText}
               </p>
               {fromName && (
-                <p className="text-[11px] font-medium text-[#f5d6ba]">
+                <p className="text-[11px] font-medium text-[#BE123C]">
                   With love, {fromName}
                 </p>
               )}
@@ -248,40 +265,40 @@ export function Bouquet3DViewport({
             type="button"
             onClick={() => setDockOpen((o) => !o)}
             aria-expanded={dockOpen}
-            className="pointer-events-auto mb-1 flex items-center gap-1 rounded-t-lg border border-b-0 border-white/12 bg-[#140d18]/92 px-3 py-1 text-[11px] font-medium text-[#e6d7de] transition hover:text-white"
+            className="pointer-events-auto mb-1 flex items-center gap-1 rounded-full border border-[#E7E5E4]/90 bg-white/85 px-3 py-1 text-[11px] font-medium text-[#1C1917] backdrop-blur-md transition hover:bg-white"
           >
             {dockOpen ? (
               <>
                 <ChevronDown className="h-3 w-3" />
-                <span>Hide Controls</span>
+                <span>Hide controls</span>
               </>
             ) : (
               <>
                 <ChevronUp className="h-3 w-3" />
-                <span>3D Controls</span>
+                <span>Controls</span>
               </>
             )}
           </button>
 
           {dockOpen && (
-            <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border border-white/14 bg-[#140d18]/94 px-2.5 py-2 shadow-2xl">
+            <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#E7E5E4] bg-white/92 px-2.5 py-2 backdrop-blur-md">
               <button
                 type="button"
                 onClick={handleReplay}
-                className="flex min-h-[34px] items-center gap-1 rounded-lg bg-[#f45b84] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#e14b74] whitespace-nowrap"
+                className="flex min-h-[32px] items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1 text-[11px] font-medium text-[#FFFFFF] transition hover:bg-[#292524] whitespace-nowrap"
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>Replay Bloom</span>
+                <span>Replay</span>
               </button>
 
-              <div className="flex items-center rounded-lg bg-[#211629] p-0.5">
+              <div className="flex items-center rounded-full border border-[#E7E5E4] bg-[#F5F5F4] p-0.5">
                 <button
                   type="button"
                   onClick={() => handleVesselChange('silk')}
-                  className={`min-h-[30px] rounded-md px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${
+                  className={`min-h-[28px] rounded-full px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${
                     vessel === 'silk'
-                      ? 'bg-[#f5d6ba] text-[#140d18]'
-                      : 'text-[#d8c8d0] hover:text-white'
+                      ? 'bg-[#FFFFFF] text-[#1C1917]'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
                   }`}
                 >
                   Silk Ribbon
@@ -289,10 +306,10 @@ export function Bouquet3DViewport({
                 <button
                   type="button"
                   onClick={() => handleVesselChange('crystal')}
-                  className={`min-h-[30px] rounded-md px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${
+                  className={`min-h-[28px] rounded-full px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${
                     vessel === 'crystal'
-                      ? 'bg-[#f5d6ba] text-[#140d18]'
-                      : 'text-[#d8c8d0] hover:text-white'
+                      ? 'bg-[#FFFFFF] text-[#1C1917]'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
                   }`}
                 >
                   Crystal Vase
@@ -302,10 +319,10 @@ export function Bouquet3DViewport({
               <button
                 type="button"
                 onClick={handleButterfliesToggle}
-                className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${
+                className={`flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-medium transition whitespace-nowrap ${
                   butterflies
-                    ? 'border-[#f5d6ba]/40 bg-[#f5d6ba]/15 text-[#f5d6ba]'
-                    : 'border-white/12 bg-white/5 text-[#cbbcc3] hover:text-white'
+                    ? 'border-[#1C1917]/25 bg-[#F5F5F4] text-[#1C1917]'
+                    : 'border-[#E7E5E4] bg-white text-[#57534E] hover:text-[#1C1917]'
                 }`}
               >
                 <Sparkles className="h-3 w-3" />
@@ -315,10 +332,10 @@ export function Bouquet3DViewport({
               <button
                 type="button"
                 onClick={handleResetCam}
-                className="flex min-h-[34px] items-center gap-1 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-[#e6d7de] transition hover:bg-white/10 whitespace-nowrap"
+                className="flex min-h-[32px] items-center gap-1 rounded-full border border-[#E7E5E4] bg-white px-3 py-1 text-[11px] font-medium text-[#57534E] transition hover:text-[#1C1917] whitespace-nowrap"
               >
                 <Compass className="h-3 w-3" />
-                <span>Reset 360°</span>
+                <span>Reset</span>
               </button>
             </div>
           )}

@@ -3,6 +3,7 @@ import { Check, Copy, Link2, RotateCcw, Sparkles } from 'lucide-react';
 import { buildShareUrl } from '../utils/shareLink';
 import { playCelebrationChord, playChime, playEscapeBoop } from '../utils/audio';
 import { triggerConfettiCelebration, triggerVibeBurst } from './ParticleBurstOverlay';
+import { MAX_PARAM_LENGTH, canPerformThrottledAction, sanitizeShareText } from '../utils/security';
 
 type MiniGameId =
   | 'custom-question'
@@ -198,31 +199,36 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
   };
 
   const handleBuildCustomLink = () => {
-    const q = cqQuestion.trim() || 'Will you stay mine forever?';
-    const msg = cqSuccess.trim() || 'I knew you would always pick Yes! Love you endlessly.';
-    const to = cqTo.trim() || 'My Love';
-    const from = cqFrom.trim() || 'Yours Always';
+    if (!canPerformThrottledAction('minigame_build', 1500)) return;
+    const q = sanitizeShareText(cqQuestion, MAX_PARAM_LENGTH) || 'Will you stay mine forever?';
+    const msg =
+      sanitizeShareText(cqSuccess, MAX_PARAM_LENGTH) ||
+      'I knew you would always pick Yes! Love you endlessly.';
+    const to = sanitizeShareText(cqTo, 60) || 'My Love';
+    const from = sanitizeShareText(cqFrom, 60) || 'Yours Always';
+    const yesSafe = sanitizeShareText(cqYes, 40);
+    const noSafe = sanitizeShareText(cqNo, 40);
     const url = buildShareUrl(
       window.location.origin,
       {
         templateId: '001',
         toName: to,
-        message: `${q} — ${msg}`,
+        message: sanitizeShareText(`${q} — ${msg}`, MAX_PARAM_LENGTH),
         fromName: from,
       },
       window.location.pathname,
     );
     const params = new URLSearchParams();
     params.set('q', q);
-    if (cqYes.trim()) params.set('y', cqYes.trim());
-    if (cqNo.trim()) params.set('n', cqNo.trim());
+    if (yesSafe) params.set('y', yesSafe);
+    if (noSafe) params.set('n', noSafe);
     const fullUrl = `${url}&${params.toString()}`;
     setCqLink(fullUrl);
     playChime(1.1);
   };
 
   const handleCopyCustom = async () => {
-    if (!cqLink) return;
+    if (!cqLink || !canPerformThrottledAction('minigame_copy', 1500)) return;
     try {
       await navigator.clipboard.writeText(cqLink);
     } catch {
@@ -288,14 +294,14 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
   };
 
   return (
-    <section id="mini-games" className="section-perf-contain scroll-mt-24 pt-14">
+    <section id="mini-games" className="section-perf-contain scroll-mt-24 border-t border-[#E7E5E4] pt-14">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-3xl font-semibold tracking-tight text-[#faf3f5]">
-            10 Interactive Mini-Games
+          <h2 className="font-editorial-italic text-3xl font-normal tracking-[-0.01em] text-[#1C1917] sm:text-4xl">
+            10 interactive mini-games
           </h2>
-          <p className="mt-1 text-sm text-[#cbbcc3]">
-            Build your own custom uncatchable &ldquo;No&rdquo; question or play nine bite-sized romantic games together.
+          <p className="mt-1 text-sm text-[#57534E]">
+            Build your own custom uncatchable &ldquo;No&rdquo; question or play nine bite-sized games together.
           </p>
         </div>
       </div>
@@ -311,10 +317,10 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
               triggerVibeBurst(e.clientX, e.clientY, 8, false);
               setActive(g.id);
             }}
-            className={`btn-vibe min-h-[38px] shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-medium ${
+            className={`btn-vibe min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1 text-xs font-medium ${
               active === g.id
-                ? 'btn-rose-glow text-white'
-                : 'border border-white/10 bg-[#1a1120]/85 text-[#d8c8d0] hover:border-white/25 hover:text-white'
+                ? 'border-[#1C1917] bg-[#1C1917] text-[#FFFFFF]'
+                : 'border-[#E7E5E4] bg-[#FFFFFF] text-[#57534E] hover:border-[#D6D3D1] hover:text-[#1C1917]'
             }`}
           >
             {g.title}
@@ -323,112 +329,119 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
       </div>
 
       {/* Active Mini-Game Stage */}
-      <div className="card-surface rounded-3xl p-5 sm:p-7">
+      <div className="card-surface rounded-[20px] p-5 sm:p-7">
         {active === 'custom-question' && (
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             <div className="space-y-3.5">
-              <h3 className="font-display text-2xl font-semibold text-[#ffd8e2]">
+              <h3 className="font-editorial-italic text-2xl font-normal text-[#1C1917]">
                 Custom Question + Uncatchable No Builder
               </h3>
-              <p className="text-sm text-[#cbbcc3]">
+              <p className="text-sm text-[#57534E]">
                 Every field below is optional — leave anything blank to use romantic defaults and generate an instant shareable link.
               </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="cq-to" className="mb-1 block text-xs text-[#e6d7de]">
+                  <label htmlFor="cq-to" className="mb-1 block text-xs font-medium text-[#57534E]">
                     To (Optional)
                   </label>
                   <input
                     id="cq-to"
                     type="text"
+                    maxLength={60}
                     value={cqTo}
                     onChange={(e) => setCqTo(e.target.value)}
                     placeholder="e.g. Sophie"
-                    className="w-full rounded-xl border border-white/12 bg-[#0f0913] px-3 py-2 text-sm text-white placeholder-[#7f6d78] outline-none focus:border-[#f45b84]"
+                    className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3 py-2 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                   />
                 </div>
                 <div>
-                  <label htmlFor="cq-from" className="mb-1 block text-xs text-[#e6d7de]">
+                  <label htmlFor="cq-from" className="mb-1 block text-xs font-medium text-[#57534E]">
                     From (Optional)
                   </label>
                   <input
                     id="cq-from"
                     type="text"
+                    maxLength={60}
                     value={cqFrom}
                     onChange={(e) => setCqFrom(e.target.value)}
                     placeholder="e.g. Liam"
-                    className="w-full rounded-xl border border-white/12 bg-[#0f0913] px-3 py-2 text-sm text-white placeholder-[#7f6d78] outline-none focus:border-[#f45b84]"
+                    className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3 py-2 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="cq-question" className="mb-1 block text-xs text-[#e6d7de]">
+                <label htmlFor="cq-question" className="mb-1 block text-xs font-medium text-[#57534E]">
                   Your Custom Question (Optional)
                 </label>
                 <input
                   id="cq-question"
                   type="text"
+                  maxLength={MAX_PARAM_LENGTH}
                   value={cqQuestion}
                   onChange={(e) => setCqQuestion(e.target.value)}
                   placeholder="Will you stay mine forever?"
-                  className="w-full rounded-xl border border-white/12 bg-[#0f0913] px-3 py-2 text-sm text-white placeholder-[#7f6d78] outline-none focus:border-[#f45b84]"
+                  className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3 py-2 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="cq-yes" className="mb-1 block text-xs text-[#e6d7de]">
+                  <label htmlFor="cq-yes" className="mb-1 block text-xs font-medium text-[#57534E]">
                     Yes Button Label (Optional)
                   </label>
                   <input
                     id="cq-yes"
                     type="text"
+                    maxLength={40}
                     value={cqYes}
                     onChange={(e) => setCqYes(e.target.value)}
                     placeholder="Yes, Always 💖"
-                    className="w-full rounded-xl border border-white/12 bg-[#0f0913] px-3 py-2 text-sm text-white placeholder-[#7f6d78] outline-none focus:border-[#f45b84]"
+                    className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3 py-2 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                   />
                 </div>
                 <div>
-                  <label htmlFor="cq-no" className="mb-1 block text-xs text-[#e6d7de]">
+                  <label htmlFor="cq-no" className="mb-1 block text-xs font-medium text-[#57534E]">
                     No Button Label (Optional)
                   </label>
                   <input
                     id="cq-no"
                     type="text"
+                    maxLength={40}
                     value={cqNo}
                     onChange={(e) => setCqNo(e.target.value)}
                     placeholder="No 😅"
-                    className="w-full rounded-xl border border-white/12 bg-[#0f0913] px-3 py-2 text-sm text-white placeholder-[#7f6d78] outline-none focus:border-[#f45b84]"
+                    className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3 py-2 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="cq-success" className="mb-1 block text-xs text-[#e6d7de]">
+                <label htmlFor="cq-success" className="mb-1 block text-xs font-medium text-[#57534E]">
                   Message Revealed After Yes (Optional)
                 </label>
                 <textarea
                   id="cq-success"
                   rows={2}
+                  maxLength={MAX_PARAM_LENGTH}
                   value={cqSuccess}
                   onChange={(e) => setCqSuccess(e.target.value)}
                   placeholder="I knew you would always pick Yes! Love you endlessly."
-                  className="w-full resize-none rounded-xl border border-white/12 bg-[#0f0913] px-3 py-2 text-sm text-white placeholder-[#7f6d78] outline-none focus:border-[#f45b84]"
+                  className="w-full resize-none rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-3 py-2 text-sm text-[#1C1917] placeholder-[#A8A29E] outline-none focus:border-[#1C1917]/40"
                 />
               </div>
             </div>
 
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-[#100914] p-5">
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E5E4] bg-[#FAF7F2] p-5">
               <div>
-                <p className="text-xs font-medium text-[#f5d6ba]">Live Preview</p>
-                <p className="font-display mt-2 text-2xl font-semibold text-white">
-                  {cqQuestion.trim() || 'Will you stay mine forever?'}
+                <p className="text-xs font-medium text-[#BE123C]">Live Preview</p>
+                <p className="font-editorial-italic mt-2 text-3xl font-normal text-[#1C1917]">
+                  {sanitizeShareText(cqQuestion, MAX_PARAM_LENGTH) || 'Will you stay mine forever?'}
                 </p>
-                <p className="mt-1 text-xs text-[#cbbcc3]">
-                  For {cqTo.trim() || 'My Love'} · From {cqFrom.trim() || 'Yours Always'}
+                <p className="mt-1 text-xs text-[#57534E]">
+                  For {sanitizeShareText(cqTo, 60) || 'My Love'} · From{' '}
+                  {sanitizeShareText(cqFrom, 60) || 'Yours Always'}
                 </p>
               </div>
 
@@ -437,24 +450,26 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                   type="button"
                   onClick={() =>
                     onLaunchCustomYesLock({
-                      toName: cqTo.trim() || 'My Love',
-                      fromName: cqFrom.trim() || 'Yours Always',
-                      question: cqQuestion.trim() || 'Will you stay mine forever?',
-                      yesLabel: cqYes.trim() || 'Yes 💖',
-                      noLabel: cqNo.trim() || 'No 😅',
+                      toName: sanitizeShareText(cqTo, 60) || 'My Love',
+                      fromName: sanitizeShareText(cqFrom, 60) || 'Yours Always',
+                      question:
+                        sanitizeShareText(cqQuestion, MAX_PARAM_LENGTH) ||
+                        'Will you stay mine forever?',
+                      yesLabel: sanitizeShareText(cqYes, 40) || 'Yes 💖',
+                      noLabel: sanitizeShareText(cqNo, 40) || 'No 😅',
                       successMessage:
-                        cqSuccess.trim() ||
+                        sanitizeShareText(cqSuccess, MAX_PARAM_LENGTH) ||
                         'I knew you would always pick Yes! Love you endlessly.',
                     })
                   }
-                  className="btn-vibe btn-rose-glow min-h-[44px] rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
+                  className="btn-vibe min-h-[42px] rounded-full bg-[#1C1917] px-4 py-2 text-sm font-medium text-[#FFFFFF] hover:bg-[#292524]"
                 >
                   Launch Yes-Lock Test
                 </button>
                 <button
                   type="button"
                   onClick={handleBuildCustomLink}
-                  className="btn-vibe btn-code-glow flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium text-[#f5d6ba]"
+                  className="btn-vibe flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-[#E7E5E4] bg-[#FFFFFF] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F5F5F4]"
                 >
                   <Link2 className="h-4 w-4" />
                   <span>Generate Link</span>
@@ -462,14 +477,14 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
               </div>
 
               {cqLink && (
-                <div className="flex items-center gap-2 rounded-xl border border-[#f5d6ba]/25 bg-[#1b1222] p-2.5">
-                  <span className="font-mono-code min-w-0 flex-1 truncate text-xs text-[#e5d9e0]">
+                <div className="flex items-center gap-2 rounded-xl border border-[#E7E5E4] bg-[#FFFFFF] p-2.5">
+                  <span className="font-mono-code min-w-0 flex-1 truncate text-xs text-[#57534E]">
                     {cqLink}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyCustom}
-                    className="btn-vibe flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#f45b84] px-2.5 text-xs font-semibold text-white"
+                    className="btn-vibe flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#1C1917] px-3 text-xs font-medium text-[#FFFFFF]"
                   >
                     {cqCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     <span>{cqCopied ? 'Copied' : 'Copy'}</span>
@@ -484,10 +499,10 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
           <div className="mx-auto max-w-xl text-center">
             {quizScore !== null ? (
               <div className="space-y-4 py-4">
-                <p className="font-mono-code text-4xl font-semibold text-[#f5d6ba]">
+                <p className="font-mono-code text-4xl font-semibold text-[#BE123C]">
                   {quizScore}% Match
                 </p>
-                <p className="text-sm text-[#d8c8d0]">
+                <p className="text-sm text-[#57534E]">
                   Certified hopeless romantics — flowers and late-night snacks are officially mandatory.
                 </p>
                 <button
@@ -496,17 +511,17 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                     setQuizStep(0);
                     setQuizScore(null);
                   }}
-                  className="btn-vibe btn-rose-glow min-h-[42px] rounded-xl px-5 py-2 text-sm font-semibold text-white"
+                  className="btn-vibe min-h-[42px] rounded-full bg-[#1C1917] px-6 py-2 text-sm font-medium text-[#FFFFFF]"
                 >
                   Retake Quiz
                 </button>
               </div>
             ) : (
               <div className="space-y-4">
-                <p className="font-mono-code text-xs text-[#f5d6ba]">
+                <p className="font-mono-code text-xs text-[#78716C]">
                   Question {quizStep + 1} / {QUIZ_QUESTIONS.length}
                 </p>
-                <h3 className="font-display text-2xl font-semibold text-white">
+                <h3 className="font-editorial-italic text-3xl font-normal text-[#1C1917]">
                   {QUIZ_QUESTIONS[quizStep].q}
                 </h3>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -524,7 +539,7 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                           setQuizStep((s) => s + 1);
                         }
                       }}
-                      className="btn-vibe btn-code-glow min-h-[46px] rounded-xl px-4 py-2.5 text-sm text-[#f5eef1]"
+                      className="btn-vibe btn-code-glow min-h-[46px] rounded-xl px-4 py-2.5 text-sm text-[#1C1917]"
                     >
                       {opt}
                     </button>
@@ -537,10 +552,10 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
 
         {active === 'truth-dare' && (
           <div className="mx-auto max-w-xl space-y-5 py-2 text-center">
-            <h3 className="font-display text-2xl font-semibold text-[#ffd8e2]">
+            <h3 className="font-editorial-italic text-3xl font-normal text-[#1C1917]">
               Truth or Dare Romance
             </h3>
-            <p className="rounded-2xl border border-white/10 bg-[#0f0913] px-5 py-6 text-base leading-relaxed text-white">
+            <p className="rounded-2xl border border-[#E7E5E4] bg-[#FAF7F2] px-5 py-6 text-base leading-relaxed text-[#1C1917]">
               {tdPrompt}
             </p>
             <button
@@ -549,7 +564,7 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                 playChime(1.12);
                 setTdPrompt(TRUTH_DARE[Math.floor(Math.random() * TRUTH_DARE.length)]);
               }}
-              className="btn-vibe btn-rose-glow min-h-[46px] rounded-xl px-6 py-2.5 text-sm font-semibold text-white"
+              className="btn-vibe min-h-[44px] rounded-full bg-[#1C1917] px-6 py-2 text-sm font-medium text-[#FFFFFF]"
             >
               Spin Next Prompt
             </button>
@@ -558,14 +573,14 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
 
         {active === 'petal-pull' && (
           <div className="mx-auto max-w-md space-y-4 py-2 text-center">
-            <h3 className="font-display text-2xl font-semibold text-white">
+            <h3 className="font-editorial-italic text-3xl font-normal text-[#1C1917]">
               {petalsLeft === 0
                 ? 'Confirmed: Loves You Completely! 💖'
                 : petalsLeft % 2 === 1
                   ? 'Loves me...'
                   : 'Loves me SO much!'}
             </h3>
-            <p className="font-mono-code text-xs text-[#f5d6ba]">
+            <p className="font-mono-code text-xs text-[#78716C]">
               Petals remaining: {petalsLeft}
             </p>
             <button
@@ -581,7 +596,7 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                   else playChime(0.95 + (7 - petalsLeft) * 0.06);
                 }
               }}
-              className="btn-vibe btn-rose-glow min-h-[48px] rounded-xl px-7 py-3 text-sm font-semibold text-white"
+              className="btn-vibe min-h-[46px] rounded-full bg-[#1C1917] px-7 py-2.5 text-sm font-medium text-[#FFFFFF]"
             >
               {petalsLeft === 0 ? 'Regrow Flower' : 'Pluck One Petal'}
             </button>
@@ -591,11 +606,11 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
         {active === 'memory-match' && (
           <div className="mx-auto max-w-md space-y-4 text-center">
             <div className="flex items-center justify-between">
-              <span className="font-mono-code text-xs text-[#f5d6ba]">Moves: {moves}</span>
+              <span className="font-mono-code text-xs text-[#78716C]">Moves: {moves}</span>
               <button
                 type="button"
                 onClick={resetMemory}
-                className="flex items-center gap-1 text-xs font-medium text-[#e5dce1] hover:text-white"
+                className="flex items-center gap-1 text-xs font-medium text-[#57534E] hover:text-[#1C1917]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Shuffle</span>
@@ -611,8 +626,8 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                     onClick={() => handleMemoryFlip(i)}
                     className={`btn-vibe flex h-16 items-center justify-center rounded-xl text-2xl ${
                       isOpen
-                        ? 'border border-[#f45b84]/50 bg-[#2b172c]'
-                        : 'border border-white/10 bg-[#120b17] text-[#cbbcc3]'
+                        ? 'border border-[#BE123C]/40 bg-[#FFF1F2]'
+                        : 'border border-[#E7E5E4] bg-[#FAF7F2] text-[#A8A29E]'
                     }`}
                   >
                     {isOpen ? card.symbol : '•'}
@@ -625,11 +640,11 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
 
         {active === 'scratch-card' && (
           <div className="mx-auto max-w-sm space-y-3 text-center">
-            <h3 className="font-display text-2xl font-semibold text-white">
+            <h3 className="font-editorial-italic text-3xl font-normal text-[#1C1917]">
               Hidden Compliment Card
             </h3>
-            <div className="relative mx-auto h-[120px] w-full max-w-[320px] overflow-hidden rounded-2xl border border-[#f5d6ba]/35 bg-[#1b1020]">
-              <div className="flex h-full items-center justify-center px-5 text-sm font-medium text-[#ffd8e2]">
+            <div className="relative mx-auto h-[120px] w-full max-w-[320px] overflow-hidden rounded-2xl border border-[#E7E5E4] bg-[#FAF7F2]">
+              <div className="flex h-full items-center justify-center px-5 text-sm font-medium text-[#1C1917]">
                 &ldquo;You make ordinary days feel quietly unforgettable.&rdquo;
               </div>
               <canvas
@@ -641,24 +656,24 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                 className="absolute inset-0 h-full w-full cursor-pointer touch-none"
               />
             </div>
-            <p className="text-xs text-[#cbbcc3]">
-              {scratchRevealed ? 'Keep scratching to reveal every word!' : 'Drag across the gold foil above.'}
+            <p className="text-xs text-[#57534E]">
+              {scratchRevealed ? 'Keep scratching to reveal every word!' : 'Drag across the foil above.'}
             </p>
           </div>
         )}
 
         {active === 'date-roulette' && (
           <div className="mx-auto max-w-lg space-y-4 py-2 text-center">
-            <h3 className="font-display text-2xl font-semibold text-[#f5d6ba]">
+            <h3 className="font-editorial-italic text-3xl font-normal text-[#1C1917]">
               Date Night Roulette
             </h3>
-            <div className="rounded-2xl border border-white/12 bg-[#0f0913] px-5 py-6 text-lg font-medium text-white">
+            <div className="rounded-2xl border border-[#E7E5E4] bg-[#FAF7F2] px-5 py-6 text-lg font-medium text-[#1C1917]">
               {dateResult}
             </div>
             <button
               type="button"
               onClick={handleSpinDate}
-              className="btn-vibe btn-rose-glow min-h-[46px] rounded-xl px-7 py-2.5 text-sm font-semibold text-white"
+              className="btn-vibe min-h-[44px] rounded-full bg-[#1C1917] px-7 py-2 text-sm font-medium text-[#FFFFFF]"
             >
               {spinning ? 'Spinning...' : 'Spin Tonight’s Date'}
             </button>
@@ -667,11 +682,11 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
 
         {active === 'catch-hearts' && (
           <div className="mx-auto max-w-md space-y-3 text-center">
-            <div className="flex items-center justify-between font-mono-code text-xs text-[#f5d6ba]">
+            <div className="flex items-center justify-between font-mono-code text-xs text-[#78716C]">
               <span>Score: {catchScore}</span>
               <span>Time: {catchTime}s</span>
             </div>
-            <div className="relative h-48 overflow-hidden rounded-2xl border border-white/12 bg-[#0f0913]">
+            <div className="relative h-48 overflow-hidden rounded-2xl border border-[#E7E5E4] bg-[#FAF7F2]">
               {catchRunning ? (
                 <button
                   type="button"
@@ -692,8 +707,8 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                 </button>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-3">
-                  <p className="text-sm text-[#e6d7de]">
-                    {catchTime === 0 ? `You caught ${catchScore} hearts!` : 'Catch as many glowing hearts in 15 seconds.'}
+                  <p className="text-sm text-[#57534E]">
+                    {catchTime === 0 ? `You caught ${catchScore} hearts!` : 'Catch as many hearts in 15 seconds.'}
                   </p>
                   <button
                     type="button"
@@ -702,7 +717,7 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                       setCatchTime(15);
                       setCatchRunning(true);
                     }}
-                    className="btn-vibe btn-rose-glow min-h-[42px] rounded-xl px-5 py-2 text-sm font-semibold text-white"
+                    className="btn-vibe min-h-[42px] rounded-full bg-[#1C1917] px-5 py-2 text-sm font-medium text-[#FFFFFF]"
                   >
                     {catchTime === 0 ? 'Play Again' : 'Start Game'}
                   </button>
@@ -714,20 +729,21 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
 
         {active === 'secret-cipher' && (
           <div className="mx-auto max-w-md space-y-4 text-center">
-            <h3 className="font-display text-2xl font-semibold text-white">
+            <h3 className="font-editorial-italic text-3xl font-normal text-[#1C1917]">
               Love Cipher Decoder
             </h3>
-            <p className="font-mono-code rounded-xl border border-white/10 bg-[#0f0913] px-4 py-3 text-lg tracking-widest text-[#f5d6ba]">
+            <p className="font-mono-code rounded-xl border border-[#E7E5E4] bg-[#FAF7F2] px-4 py-3 text-lg tracking-widest text-[#1C1917]">
               UIF ZPV + NF
             </p>
-            <p className="text-xs text-[#cbbcc3]">Hint: Shift every letter back by 1 (Caesar -1).</p>
+            <p className="text-xs text-[#57534E]">Hint: Shift every letter back by 1 (Caesar -1).</p>
             <div className="flex gap-2">
               <input
                 type="text"
+                maxLength={MAX_PARAM_LENGTH}
                 value={cipherGuess}
                 onChange={(e) => setCipherGuess(e.target.value)}
                 placeholder="Type decoded message..."
-                className="flex-1 rounded-xl border border-white/12 bg-[#0f0913] px-3 py-2 text-sm text-white outline-none focus:border-[#f45b84]"
+                className="flex-1 rounded-full border border-[#E7E5E4] bg-[#FAF7F2] px-4 py-2 text-sm text-[#1C1917] outline-none focus:border-[#1C1917]/40"
               />
               <button
                 type="button"
@@ -740,13 +756,13 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
                     playEscapeBoop();
                   }
                 }}
-                className="btn-vibe btn-rose-glow rounded-xl px-4 text-sm font-semibold text-white"
+                className="btn-vibe rounded-full bg-[#1C1917] px-5 text-sm font-medium text-[#FFFFFF]"
               >
                 Decode
               </button>
             </div>
             {cipherSolved && (
-              <p className="text-sm font-medium text-[#ff9bb5]">
+              <p className="text-sm font-medium text-[#BE123C]">
                 Decoded: &ldquo;THE YOU + ME&rdquo; — always better together!
               </p>
             )}
@@ -755,8 +771,8 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
 
         {active === 'hug-meter' && (
           <div className="mx-auto max-w-md space-y-4 py-2 text-center">
-            <div className="flex items-center justify-center gap-2 text-[#f5d6ba]">
-              <Sparkles className="h-4 w-4" />
+            <div className="flex items-center justify-center gap-2 text-[#1C1917]">
+              <Sparkles className="h-4 w-4 text-[#BE123C]" />
               <span className="font-mono-code text-sm">Hug Strength: {hugLevel}%</span>
             </div>
             <input
@@ -766,9 +782,9 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
               value={hugLevel}
               onChange={(e) => setHugLevel(Number(e.target.value))}
               aria-label="Hug intensity"
-              className="w-full accent-[#f45b84]"
+              className="w-full accent-[#BE123C]"
             />
-            <p className="text-sm text-[#e6d7de]">
+            <p className="text-sm text-[#57534E]">
               {hugLevel >= 90
                 ? 'Bear-hug unlocked — ribs gently squished, heart 100% full.'
                 : hugLevel >= 60

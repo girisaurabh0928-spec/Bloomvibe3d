@@ -92,19 +92,19 @@ export function TemplateCard({
   return (
     <article
       data-testid={`template-card-${template.id}`}
-      className={`card-surface card-perf-contain group relative flex flex-col overflow-hidden rounded-2xl transition-colors duration-200 hover:border-white/25 ${
-        highlighted ? 'ring-2 ring-[#f45b84] ring-offset-2 ring-offset-[#0d0910]' : ''
+      className={`card-surface card-perf-contain group relative flex flex-col overflow-hidden rounded-[20px] transition-colors duration-200 ${
+        highlighted ? 'ring-2 ring-[#BE123C]/50' : ''
       }`}
     >
-      {/* Tiny floating #N badge strictly in top-left corner above the HD 3D canvas */}
+      {/* Minimal corner number index */}
       <span
         data-testid={`card-number-${num}`}
-        className="font-mono-code pointer-events-none absolute left-2.5 top-2.5 z-20 rounded-md border border-white/12 bg-[#160e1c]/92 px-2 py-0.5 text-[11px] font-semibold text-[#f5d6ba]"
+        className="font-mono-code pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-[#E7E5E4]/90 bg-white/85 px-2 py-0.5 text-[10px] font-medium text-[#57534E] backdrop-blur-md"
       >
         #{num}
       </span>
 
-      {/* Full-HD EffectComposer + UnrealBloomPass 3D bouquet slot */}
+      {/* 3D bouquet slot */}
       <div
         ref={slotRef}
         data-testid={`card-3d-slot-${template.id}`}
@@ -116,7 +116,7 @@ export function TemplateCard({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        className="card-3d-aura relative h-[360px] w-full cursor-grab border-b border-white/8 active:cursor-grabbing"
+        className="card-3d-aura bv-border relative h-[360px] w-full cursor-grab border-b active:cursor-grabbing"
         style={{ touchAction: 'pan-y' }}
       >
         <canvas
@@ -128,26 +128,24 @@ export function TemplateCard({
         />
       </div>
 
-      {/* Sleek compact bar with ONLY the two side-by-side action buttons and zero body text */}
-      <div className="flex items-center gap-2.5 px-3 py-3">
+      {/* Auto-matching action bar */}
+      <div className="bv-surface flex items-center gap-2 px-3 py-2.5">
         <button
           type="button"
           onClick={(e) => onShare(template, e)}
-          aria-label={`Share bouquet #${num} ${template.name} with your partner`}
-          className="btn-vibe btn-rose-glow flex min-h-[42px] min-w-0 flex-[1.55] items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold text-white whitespace-nowrap sm:text-[11.5px]"
+          aria-label={`Share bouquet #${num} ${template.name}`}
+          className="btn-vibe bv-btn-primary flex min-h-[38px] min-w-0 flex-[1.45] items-center justify-center rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap"
         >
-          <span aria-hidden="true">💖</span>
-          <span>Share Your Partner</span>
+          <span>Share Link</span>
         </button>
 
         <button
           type="button"
           onClick={(e) => onSeeCode(template, e)}
           aria-label={`See code for bouquet #${num} ${template.name}`}
-          className="btn-vibe btn-code-glow flex min-h-[42px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium text-[#f5d6ba] whitespace-nowrap sm:text-[11.5px]"
+          className="btn-vibe bv-btn-outline flex min-h-[38px] min-w-0 flex-1 items-center justify-center rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap"
         >
-          <span aria-hidden="true">💻</span>
-          <span>See Code</span>
+          <span>Code</span>
         </button>
       </div>
     </article>

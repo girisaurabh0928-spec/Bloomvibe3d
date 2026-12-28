@@ -73,7 +73,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const { container, template, compact = false } = options;
   const isSoftwareGl = detectSoftwareWebGL();
   const isLowTier = adaptiveDpi.isLowTier();
-  const useComposer = !isLowTier;
+  const useComposer = false;
   const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let prefersReduced = Boolean(reducedMotionQuery?.matches);
 
@@ -84,16 +84,17 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const renderer = new THREE.WebGLRenderer({
     antialias: !isHighDpi,
     powerPreference: 'high-performance',
-    alpha: false,
+    alpha: true,
   });
   let curWidth = width;
   let curHeight = height;
   let curDpr = adaptiveDpi.getTargetDpr(isSoftwareGl);
   renderer.setPixelRatio(curDpr);
   renderer.setSize(width, height);
+  renderer.setClearColor(0xf5ede6, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = !isSoftwareGl && !isLowTier;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -111,18 +112,16 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   };
   renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
-  // Rich deep obsidian-velvet backdrop so crimson/gold blooms glow like studio jewelry photography
+  // Transparent studio scene so the exact #FFFDFB -> #F6EFE8 warm ivory-blush radial backdrop shines cleanly underneath
   const scene = new THREE.Scene();
-  const bgColor = new THREE.Color(template.palette.bgTo).multiplyScalar(0.52);
-  scene.background = bgColor;
-  scene.fog = new THREE.FogExp2(bgColor, 0.036);
+  scene.background = null;
 
-  // Subtle PMREM studio reflections for gold trim, satin bow, dewdrops, and crystal glass — never flooding velvet petals
+  // Soft daylight PMREM studio reflections for gold trim, satin bow, dewdrops, and crystal glass
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
   if ('environmentIntensity' in scene) {
-    (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.3;
+    (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.52;
   }
   pmrem.dispose();
 
@@ -171,12 +170,12 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   controls.addEventListener('change', onControlsChange);
   controls.addEventListener('end', onControlsEnd);
 
-  // Velvet studio lighting rig (4 lights on desktop, 3 lights on low-tier/mobile)
-  const hemiLight = new THREE.HemisphereLight(0xfff0f6, 0x1a0c16, 0.34);
+  // Airy warm-cream boutique floral studio lighting rig
+  const hemiLight = new THREE.HemisphereLight(0xfffaf5, 0xeadcd4, 1.38);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xfff2e0, 1.95);
-  keyLight.position.set(4.2, 6.4, 4.8);
+  const keyLight = new THREE.DirectionalLight(0xfff6eb, 1.95);
+  keyLight.position.set(4.0, 6.2, 5.2);
   if (!isSoftwareGl && !isLowTier) {
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(512, 512);
@@ -189,13 +188,18 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   }
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0xff9bc2, 2.0);
-  rimLight.position.set(-4.5, 4.0, -3.8);
+  const rimLight = new THREE.DirectionalLight(0xf6d5d8, 0.92);
+  rimLight.position.set(-4.2, 3.8, -3.4);
   scene.add(rimLight);
 
   if (!isLowTier) {
-    const fillLight = new THREE.PointLight(new THREE.Color(template.palette.primary), 0.72, 6.4, 1.85);
-    fillLight.position.set(0.25, 2.55, 1.9);
+    const fillLight = new THREE.PointLight(
+      new THREE.Color(template.palette.secondary).lerp(new THREE.Color(0xfff5ec), 0.55),
+      0.42,
+      6.8,
+      1.8,
+    );
+    fillLight.position.set(0.25, 2.55, 2.2);
     scene.add(fillLight);
   }
 
@@ -269,38 +273,38 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     side: THREE.DoubleSide,
   });
 
-  // Deeper rich velvet material for inner spiral bud petals with subtle inner ember glow
+  // Deeper rich velvet material for inner spiral bud petals with balanced daylight depth
   const innerPetalMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    color: new THREE.Color(0x8e8e8e),
-    roughness: 0.82,
+    color: new THREE.Color(0xc4b4b6),
+    roughness: 0.78,
     roughnessMap: textures.petalRoughness,
-    metalness: 0.03,
+    metalness: 0.02,
     bumpMap: textures.petalBump,
-    bumpScale: 0.034,
-    sheen: 0.36,
-    sheenRoughness: 0.64,
+    bumpScale: 0.032,
+    sheen: 0.38,
+    sheenRoughness: 0.62,
     sheenColor: new THREE.Color(template.palette.primary),
     emissive: new THREE.Color(template.palette.primary),
-    emissiveIntensity: 0.03,
+    emissiveIntensity: 0.02,
     side: THREE.DoubleSide,
   });
 
   const leafMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(template.palette.stem).multiplyScalar(0.58),
-    roughness: 0.4,
-    metalness: 0.04,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.32,
+    color: new THREE.Color(template.palette.stem).multiplyScalar(0.88),
+    roughness: 0.44,
+    metalness: 0.02,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.36,
     bumpMap: textures.leafBump,
     bumpScale: 0.026,
     side: THREE.DoubleSide,
   });
 
   const stemMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(template.palette.stem).multiplyScalar(0.52),
-    roughness: 0.65,
-    metalness: 0.04,
+    color: new THREE.Color(template.palette.stem).multiplyScalar(0.82),
+    roughness: 0.68,
+    metalness: 0.02,
   });
 
   const dewMat = new THREE.MeshPhysicalMaterial({
@@ -329,18 +333,18 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const crystalGroup = new THREE.Group();
   const crystalGeo = createCrystalVaseGeometry();
   const crystalMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf4edff,
-    roughness: 0.05,
-    metalness: 0.06,
-    transmission: isSoftwareGl ? 0 : 0.92,
-    ior: 1.54,
-    thickness: 0.9,
-    attenuationColor: new THREE.Color(template.palette.secondary),
-    attenuationDistance: 2.0,
+    color: 0xffffff,
+    roughness: 0.06,
+    metalness: 0.04,
+    transmission: isSoftwareGl ? 0 : 0.9,
+    ior: 1.52,
+    thickness: 0.72,
+    attenuationColor: new THREE.Color(template.palette.secondary).lerp(new THREE.Color(0xfff5ee), 0.55),
+    attenuationDistance: 2.8,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
     transparent: true,
-    opacity: isSoftwareGl ? 0.34 : 0.98,
+    opacity: isSoftwareGl ? 0.28 : 0.96,
     depthWrite: false,
   });
   const crystalMesh = new THREE.Mesh(crystalGeo, crystalMat);
@@ -525,19 +529,20 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   butterflyGroup.visible = options.showButterflies ?? true;
   stageGroup.add(butterflyGroup);
 
-  // --- Glowing Bokeh Pollen / Firefly Trails (THREE.Points) ---
-  const pointCount = Math.max(16, Math.round((compact ? 48 : 88) * adaptiveDpi.getParticleFactor()));
+  // --- Soft Champagne-Gold & Rose-Petal Light Motes (THREE.Points) ---
+  const pointCount = Math.max(16, Math.round((compact ? 42 : 76) * adaptiveDpi.getParticleFactor()));
   const pPos = new Float32Array(pointCount * 3);
   const pBase = new Float32Array(pointCount * 3);
   const pColor = new Float32Array(pointCount * 3);
-  const cGold = new THREE.Color(template.palette.accent);
-  const cRose = new THREE.Color(template.palette.primary);
+  const cGold = new THREE.Color(0xd9b277);
+  const cRose = new THREE.Color(0xe295a8);
+  const cPearl = new THREE.Color(0xf2dcc8);
   const cMix = new THREE.Color();
 
   for (let i = 0; i < pointCount; i += 1) {
-    const r = 0.85 + Math.random() * 2.1;
+    const r = 0.9 + Math.random() * 2.05;
     const theta = Math.random() * Math.PI * 2;
-    const y = 0.6 + Math.random() * 3.1;
+    const y = 0.65 + Math.random() * 3.05;
     const x = Math.cos(theta) * r;
     const z = Math.sin(theta) * r;
     pPos[i * 3] = x;
@@ -546,7 +551,14 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     pBase[i * 3] = x;
     pBase[i * 3 + 1] = y;
     pBase[i * 3 + 2] = z;
-    cMix.lerpColors(cGold, cRose, Math.random() * 0.55);
+    const roll = Math.random();
+    if (roll < 0.45) {
+      cMix.copy(cGold).lerp(cPearl, Math.random() * 0.35);
+    } else if (roll < 0.85) {
+      cMix.copy(cRose).lerp(cPearl, Math.random() * 0.25);
+    } else {
+      cMix.copy(cPearl);
+    }
     pColor[i * 3] = cMix.r;
     pColor[i * 3 + 1] = cMix.g;
     pColor[i * 3 + 2] = cMix.b;
@@ -556,28 +568,28 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   particleGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
   particleGeo.setAttribute('color', new THREE.BufferAttribute(pColor, 3));
 
-  // Soft radial luminous aura sprite behind bouquet crown so glow pops vividly on both GPU & SwiftShader
+  // Subtle warm blush halo behind bouquet crown to anchor the floating centerpiece
   const auraMat = new THREE.SpriteMaterial({
     map: textures.bokehSprite,
-    color: new THREE.Color(template.palette.primary),
+    color: new THREE.Color(template.palette.secondary).lerp(new THREE.Color(0xfbe8e2), 0.55),
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.22,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
   });
   const auraSprite = new THREE.Sprite(auraMat);
-  auraSprite.position.set(0, 2.05, -0.55);
+  auraSprite.position.set(0, 2.02, -0.58);
   auraSprite.scale.set(4.1, 4.1, 1);
   stageGroup.add(auraSprite);
 
   const particleMat = new THREE.PointsMaterial({
-    size: compact ? 0.17 : 0.22,
+    size: compact ? 0.14 : 0.18,
     map: textures.bokehSprite,
     vertexColors: true,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.72,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
   });
   const pollenPoints = new THREE.Points(particleGeo, particleMat);
   stageGroup.add(pollenPoints);

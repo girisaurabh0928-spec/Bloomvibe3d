@@ -168,11 +168,11 @@ function createWrapPaperBumpTexture(): THREE.CanvasTexture {
 
 function createContactShadowTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256);
-  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 122);
-  grad.addColorStop(0, 'rgba(0,0,0,0.86)');
-  grad.addColorStop(0.38, 'rgba(0,0,0,0.48)');
-  grad.addColorStop(0.72, 'rgba(0,0,0,0.12)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 122);
+  grad.addColorStop(0, 'rgba(72,48,44,0.28)');
+  grad.addColorStop(0.36, 'rgba(116,86,78,0.14)');
+  grad.addColorStop(0.7, 'rgba(168,136,124,0.04)');
+  grad.addColorStop(1, 'rgba(168,136,124,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
@@ -183,12 +183,12 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 
 function createStudioFloorTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256);
-  // Seamless soft dark spotlight pool fading completely to alpha 0 before edge
+  // Subtle warm blush-ivory studio bounce pool fading completely to alpha 0 before edge
   const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 124);
-  grad.addColorStop(0, 'rgba(85,48,68,0.42)');
-  grad.addColorStop(0.32, 'rgba(42,22,36,0.26)');
-  grad.addColorStop(0.65, 'rgba(18,9,18,0.08)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  grad.addColorStop(0, 'rgba(232,216,204,0.34)');
+  grad.addColorStop(0.35, 'rgba(242,230,220,0.18)');
+  grad.addColorStop(0.68, 'rgba(246,239,232,0.06)');
+  grad.addColorStop(1, 'rgba(246,239,232,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
@@ -199,12 +199,12 @@ function createStudioFloorTexture(): THREE.CanvasTexture {
 
 function createBokehSpriteTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(128);
-  const grad = ctx.createRadialGradient(64, 64, 1, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(255,255,255,1.0)');
-  grad.addColorStop(0.22, 'rgba(255,238,214,0.88)');
-  grad.addColorStop(0.52, 'rgba(255,180,202,0.22)');
-  grad.addColorStop(0.84, 'rgba(255,165,190,0.04)');
-  grad.addColorStop(1, 'rgba(255,165,190,0.0)');
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(255,252,244,0.98)');
+  grad.addColorStop(0.28, 'rgba(246,216,174,0.78)');
+  grad.addColorStop(0.58, 'rgba(232,164,178,0.28)');
+  grad.addColorStop(0.86, 'rgba(232,164,178,0.05)');
+  grad.addColorStop(1, 'rgba(232,164,178,0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
 

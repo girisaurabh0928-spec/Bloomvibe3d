@@ -1,13 +1,18 @@
 import type { SharePayload } from '../types';
+import {
+  MAX_PARAM_LENGTH,
+  escapeHtml,
+  isSafeHttpUrl,
+  sanitizeShareText,
+} from './security';
 
 const DEFAULT_FALLBACK_ID = '001';
 
 /**
- * Normalizes user text while preserving Unicode emojis, accents, and newlines.
+ * Strips dangerous HTML/scripts, filters abuse/phishing/links, and enforces max 140-char cap.
  */
-function cleanText(value: string | null | undefined, maxLen: number): string {
-  if (!value) return '';
-  return value.trim().slice(0, maxLen);
+function cleanText(value: string | null | undefined, maxLen = MAX_PARAM_LENGTH): string {
+  return sanitizeShareText(value, Math.min(maxLen, MAX_PARAM_LENGTH));
 }
 
 export const SHARE_LINK_TEXT = 'Babe, this is for you — click here ❤️';
@@ -53,8 +58,8 @@ export function buildShortShareUrl(
     const n = cleanText(custom.noLabel, 40);
     const to = cleanText(custom.toName, 60);
     const from = cleanText(custom.fromName, 60);
-    const msg = cleanText(custom.message, 420);
-    const defaultMsg = cleanText(custom.defaultMessage, 420);
+    const msg = cleanText(custom.message, MAX_PARAM_LENGTH);
+    const defaultMsg = cleanText(custom.defaultMessage, MAX_PARAM_LENGTH);
 
     if (q) params.set('q', q);
     if (y) params.set('y', y);
@@ -76,9 +81,9 @@ export function buildShortShareUrl(
  * Generates rich HTML anchor markup for copying clickable link text into chats/emails/notes.
  */
 export function buildRichShareHtml(shortUrl: string): string {
-  const escapedHref = shortUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  const escapedText = shortUrl.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return `🎁✨ Open Babe, This is for You ❤️ ✨🎁<br/>👇 Tap to unwrap your surprise:<br/><a href="${escapedHref}">${escapedText}</a>`;
+  const verifiedUrl = isSafeHttpUrl(shortUrl) ? shortUrl : 'https://bloomvibe3d.app/';
+  const escaped = escapeHtml(verifiedUrl);
+  return `🎁✨ Open Babe, This is for You ❤️ ✨🎁<br/>👇 Tap to unwrap your surprise:<br/><a href="${escaped}">${escaped}</a>`;
 }
 
 /**
@@ -90,21 +95,18 @@ export function buildShareUrl(baseOrigin: string, payload: SharePayload, pathnam
   const params = new URLSearchParams();
 
   params.set('t', payload.templateId.replace(/^#/, '').padStart(3, '0'));
-  if (payload.toName.trim()) {
-    params.set('to', cleanText(payload.toName, 60));
-  }
-  if (payload.message.trim()) {
-    params.set('msg', cleanText(payload.message, 420));
-  }
-  if (payload.fromName.trim()) {
-    params.set('from', cleanText(payload.fromName, 60));
-  }
+  const to = cleanText(payload.toName, 60);
+  const msg = cleanText(payload.message, MAX_PARAM_LENGTH);
+  const from = cleanText(payload.fromName, 60);
+  if (to) params.set('to', to);
+  if (msg) params.set('msg', msg);
+  if (from) params.set('from', from);
 
   return `${cleanOrigin}${safePath}?${params.toString()}`;
 }
 
 /**
- * Parses a URL query string into a validated SharePayload, or null if not a gift link.
+ * Parses a URL query string into a sanitized, bounded SharePayload, or null if not a gift link.
  */
 export function parseShareParams(search: string): SharePayload | null {
   if (!search || (!search.includes('t=') && !search.includes('gift='))) {
@@ -128,7 +130,7 @@ export function parseShareParams(search: string): SharePayload | null {
     }
 
     const toName = cleanText(params.get('to'), 60);
-    const message = cleanText(params.get('msg'), 420);
+    const message = cleanText(params.get('msg') ?? params.get('wish'), MAX_PARAM_LENGTH);
     const fromName = cleanText(params.get('from'), 60);
 
     return {

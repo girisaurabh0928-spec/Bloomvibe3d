@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Eye } from 'lucide-react';
 import { formatVisitorDisplayCounts } from '../utils/visitorDisplay';
+import { isAutomatedBotClient } from '../utils/security';
 
 const OPENS_STORAGE_KEY = 'bv3d_bouquet_opens_v1';
 const CHANNEL_NAME = 'bv3d-live-presence';
@@ -10,10 +10,13 @@ const CHANNEL_NAME = 'bv3d-live-presence';
  * locally plus live active tab count via BroadcastChannel when supported.
  */
 export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
+  const isBot = isAutomatedBotClient();
   const [opens, setOpens] = useState<number>(() => {
     if (typeof window === 'undefined') return 1;
     try {
       const saved = parseInt(window.localStorage.getItem(OPENS_STORAGE_KEY) || '0', 10);
+      const safeSaved = Number.isFinite(saved) && saved > 0 ? saved : 1;
+      if (isBot) return safeSaved;
       const next = (Number.isFinite(saved) && saved > 0 ? saved : 0) + 1;
       window.localStorage.setItem(OPENS_STORAGE_KEY, String(next));
       return next;
@@ -24,7 +27,7 @@ export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
   const [activeTabs, setActiveTabs] = useState(1);
 
   useEffect(() => {
-    if (opensBump <= 0) return;
+    if (opensBump <= 0 || isBot) return;
     setOpens((prev) => {
       const next = prev + 1;
       try {
@@ -34,10 +37,10 @@ export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
       }
       return next;
     });
-  }, [opensBump]);
+  }, [opensBump, isBot]);
 
   useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return undefined;
+    if (isBot || typeof BroadcastChannel === 'undefined') return undefined;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const peers = new Set<string>();
     const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -74,21 +77,27 @@ export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
       channel.postMessage({ type: 'bye', id });
       channel.close();
     };
-  }, []);
+  }, [isBot]);
 
-  const { label } = formatVisitorDisplayCounts(activeTabs, opens);
+  const { displayedLive, displayedOpens, label } = formatVisitorDisplayCounts(activeTabs, opens);
 
   return (
     <div
       data-testid="live-visitor-badge"
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e6c786]/25 bg-[#150e19]/80 px-2.5 py-1 text-[11px] font-medium text-[#f5e7d2] shadow-lg backdrop-blur-md"
+      data-displayed-opens={displayedOpens}
+      aria-label={label}
+      title={label}
+      className="bv-surface bv-ink-secondary inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium"
     >
       <span
         aria-hidden="true"
-        className="h-1.5 w-1.5 rounded-full bg-[#34d399] shadow-[0_0_8px_rgba(52,211,153,0.9)]"
+        className="bv-dot-accent h-1.5 w-1.5 rounded-full"
       />
-      <Eye className="h-3 w-3 text-[#e6c786]" aria-hidden="true" />
-      <span className="font-mono-code tabular-nums">{label}</span>
+      <span className="font-mono-code bv-ink tabular-nums">{displayedLive} live</span>
+      <span aria-hidden="true" className="bv-ink-muted hidden sm:inline">·</span>
+      <span className="font-mono-code bv-ink-secondary hidden tabular-nums sm:inline">
+        {displayedOpens} opens
+      </span>
     </div>
   );
 }

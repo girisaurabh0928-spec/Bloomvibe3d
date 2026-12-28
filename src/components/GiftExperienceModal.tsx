@@ -6,10 +6,14 @@ import { DEFAULT_EVASION_MESSAGES } from '../data/loveNotes';
 import { computeNextNoPosition } from '../utils/evasion';
 import { playCelebrationChord, playEscapeBoop, startMusicBox, stopMusicBox, unlockAudio } from '../utils/audio';
 import { Bouquet3DViewport } from './Bouquet3DViewport';
+import { BloomingHeartTreeCanvas } from './BloomingHeartTreeCanvas';
+import { MinimalOccasion3DViewport } from './MinimalOccasion3DViewport';
 import { LuxuryGiftBox } from './LuxuryGiftBox';
 import { triggerConfettiCelebration, triggerVibeBurst } from './ParticleBurstOverlay';
 import { AdSlot } from './AdSlot';
 import { trackEvent } from '../utils/analytics';
+import { MAX_PARAM_LENGTH, sanitizeShareText } from '../utils/security';
+import { sanitizeRecipientName } from '../data/seasonalHub';
 
 interface GiftExperienceModalProps {
   template: BloomTemplate;
@@ -49,17 +53,22 @@ export function GiftExperienceModal({
   const [replayKey, setReplayKey] = useState(0);
   const [evasionAttempts, setEvasionAttempts] = useState(0);
   const [yesScale, setYesScale] = useState(1);
-  const [noText, setNoText] = useState(template.noLabel ?? 'No 😅');
+  const [noText, setNoText] = useState(sanitizeShareText(template.noLabel, 40) || 'No 😅');
   const [noPos, setNoPos] = useState<{ x: number; y: number } | null>(null);
+  const [showBookmarkTip, setShowBookmarkTip] = useState(false);
 
   const arenaRef = useRef<HTMLDivElement | null>(null);
   const yesBtnRef = useRef<HTMLButtonElement | null>(null);
   const noBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const evasionLines = template.evasionMessages ?? DEFAULT_EVASION_MESSAGES;
-  const recipientName = payload.toName.trim() || 'My Love';
-  const senderName = payload.fromName.trim() || 'Someone who adores you';
-  const loveMessage = payload.message.trim() || template.defaultMessage;
+  const customToName = sanitizeRecipientName(payload.toName);
+  const recipientName = customToName || sanitizeShareText(payload.toName, 60) || 'My Love';
+  const senderName = sanitizeShareText(payload.fromName, 60) || 'Someone who adores you';
+  const loveMessage = sanitizeShareText(payload.message, MAX_PARAM_LENGTH) || template.defaultMessage;
+  const safeHeadline = sanitizeShareText(template.headline, MAX_PARAM_LENGTH) || 'Will you be mine?';
+  const safeYesLabel = sanitizeShareText(template.yesLabel, 40) || 'Yes 💖';
+  const safeNoLabel = sanitizeShareText(template.noLabel, 40) || 'No 😅';
 
   useEffect(() => {
     onReceiverStep?.(stage === 'sealed' ? 1 : stage === 'prompt' ? 2 : 3);
@@ -176,6 +185,12 @@ export function GiftExperienceModal({
   };
 
   const canClose = !isYesLocked || yesAccepted;
+  const replayLabel =
+    template.categoryId === 'birthday-special'
+      ? 'Replay Tree'
+      : template.categoryId === 'cute-apology'
+        ? 'Replay Heart'
+        : 'Replay 6s Bloom';
 
   if (stage === 'sealed') {
     return (
@@ -212,16 +227,24 @@ export function GiftExperienceModal({
           <span>Back to Templates</span>
         </button>
 
-        <p className="font-mono-code text-[11px] font-medium uppercase tracking-[0.24em] text-[#e6c786]/90">
-          BloomVibe3D
+        <p className="font-mono-code text-[11px] font-medium lowercase tracking-[0.22em] text-[#e6c786]/85">
+          bloomvibe3d
         </p>
 
-        <p className="font-display mt-2 text-2xl font-semibold text-[#ffd8e2] sm:text-3xl">
-          Babe, this is for you ❤️
+        <p className="font-display mt-2 text-2xl font-normal lowercase tracking-[-0.02em] text-[#f7eff3] sm:text-3xl">
+          made this for you.
         </p>
+        {customToName ? (
+          <p
+            data-testid="crafted-for-badge-sealed"
+            className="badge-crafted-gold mt-2 inline-block max-w-full truncate rounded-full px-4 py-1 text-xs font-medium lowercase sm:text-sm"
+          >
+            crafted for {customToName}
+          </p>
+        ) : null}
         {(payload.toName.trim() || payload.fromName.trim()) && (
-          <p className="mt-1 text-xs font-medium text-[#f5d6ba]">
-            For {recipientName} · From {senderName}
+          <p className="mt-1.5 text-xs font-normal lowercase text-[#f5d6ba]/85">
+            for {recipientName} · from {senderName}
           </p>
         )}
 
@@ -238,14 +261,14 @@ export function GiftExperienceModal({
 
         <h2
           id="gift-modal-title"
-          className="font-display text-lg font-semibold tracking-tight text-white/95 sm:text-xl"
+          className="font-display text-lg font-normal lowercase tracking-tight text-white/92 sm:text-xl"
         >
           {unboxing
-            ? 'Unwrapping Your Surprise… ✨'
-            : sealedSubtitle || 'Tap anywhere to unwrap your glowing 3D bouquet'}
+            ? 'opening...'
+            : sealedSubtitle || 'tap anywhere to open'}
         </h2>
-        <p className="mt-1.5 text-xs text-[#d4c3cb]/80">
-          Tap the button, ribbon, lid, or anywhere on screen
+        <p className="mt-1.5 text-xs lowercase text-[#d4c3cb]/72">
+          tap the box to unwrap
         </p>
       </div>
     );
@@ -298,7 +321,7 @@ export function GiftExperienceModal({
                 id="gift-modal-title"
                 className="font-display mt-2 text-2xl font-semibold tracking-tight text-[#ffd8e2] sm:text-4xl"
               >
-                {template.headline}
+                {safeHeadline}
               </h2>
               <p className="mt-2 max-w-md text-sm text-[#d4c3cb]">
                 {template.subtitle}
@@ -318,7 +341,7 @@ export function GiftExperienceModal({
                   style={{ transform: `scale(${yesScale})` }}
                   className="btn-vibe btn-rose-glow z-10 min-h-[50px] rounded-2xl px-8 py-3 text-base font-semibold text-white"
                 >
-                  {template.yesLabel ?? 'Yes 💖'}
+                  {safeYesLabel}
                 </button>
 
                 <button
@@ -369,21 +392,39 @@ export function GiftExperienceModal({
 
           {stage === 'bloom' && (
             <div className="space-y-3.5">
-              <Bouquet3DViewport
-                template={template}
-                toName={recipientName}
-                message={loveMessage}
-                fromName={senderName}
-                replaySignal={replayKey}
-                initialElapsed={isReceiverLink ? 0 : 4.2}
-                viewportClassName={
-                  isUncatchable && !yesAccepted
-                    ? 'h-[260px] sm:h-[310px]'
-                    : 'h-[360px] sm:h-[430px]'
-                }
-                showControls
-                showDedication={false}
-              />
+              {template.categoryId === 'birthday-special' ? (
+                <BloomingHeartTreeCanvas
+                  craftedForName={customToName || undefined}
+                  replaySignal={replayKey}
+                  viewportClassName="h-[360px] sm:h-[430px]"
+                />
+              ) : template.categoryId === 'cute-apology' ? (
+                <MinimalOccasion3DViewport
+                  variant="sorry-orb"
+                  craftedForName={customToName || undefined}
+                  caption="made this for you."
+                  subCaption="i messed up, let's talk"
+                  replaySignal={replayKey}
+                  viewportClassName="h-[360px] sm:h-[430px]"
+                />
+              ) : (
+                <Bouquet3DViewport
+                  template={template}
+                  toName={recipientName}
+                  message={loveMessage}
+                  fromName={senderName}
+                  craftedForName={customToName || undefined}
+                  replaySignal={replayKey}
+                  initialElapsed={isReceiverLink ? 0 : 4.2}
+                  viewportClassName={
+                    isUncatchable && !yesAccepted
+                      ? 'h-[260px] sm:h-[310px]'
+                      : 'h-[360px] sm:h-[430px]'
+                  }
+                  showControls
+                  showDedication={false}
+                />
+              )}
 
               {/* Live simultaneous Yes/No prank question paired directly below the slowly blooming 3D bouquet */}
               {isUncatchable && !yesAccepted ? (
@@ -398,7 +439,7 @@ export function GiftExperienceModal({
                     id="gift-modal-title"
                     className="font-display mt-1 text-xl font-semibold tracking-tight text-[#ffd8e2] sm:text-2xl"
                   >
-                    {template.headline}
+                    {safeHeadline}
                   </h2>
 
                   <div
@@ -414,7 +455,7 @@ export function GiftExperienceModal({
                       style={{ transform: `scale(${yesScale})` }}
                       className="btn-vibe btn-rose-glow z-10 min-h-[46px] rounded-2xl px-7 py-2.5 text-sm font-semibold text-white sm:text-base"
                     >
-                      {template.yesLabel ?? 'Yes 💖'}
+                      {safeYesLabel}
                     </button>
 
                     <button
@@ -458,43 +499,98 @@ export function GiftExperienceModal({
                   )}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-white/8 bg-[#1a1120]/70 px-4 py-3 text-center">
-                  <p className="font-display text-lg font-semibold text-[#ffd8e2] sm:text-xl">
-                    I Love You So Much, {recipientName} ❤️
+                <div className="rounded-2xl border border-white/8 bg-[#121018]/75 px-4 py-3.5 text-center">
+                  <p className="font-display text-lg font-normal lowercase tracking-[-0.01em] text-[#f5eef1] sm:text-xl">
+                    {template.categoryId === 'birthday-special'
+                      ? customToName
+                        ? `happy birthday, ${customToName.toLowerCase()}.`
+                        : 'happy birthday.'
+                      : template.categoryId === 'cute-apology'
+                        ? 'made this for you.'
+                        : template.categoryId === 'miss-you'
+                          ? 'same sky, different city.'
+                          : customToName
+                            ? `for you, ${customToName.toLowerCase()}.`
+                            : 'thought of you today.'}
                   </p>
                   {loveMessage && (
                     <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-[#e6d7de] sm:text-sm">
                       {loveMessage}
                     </p>
                   )}
-                  <p className="mt-1 text-xs font-medium text-[#f5d6ba]">
-                    With love, {senderName}
+                  <p className="mt-1.5 text-xs font-normal lowercase text-[#f5d6ba]/85">
+                    — {senderName.toLowerCase()}
                   </p>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={handleReplay}
-                  className="btn-vibe btn-code-glow flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-[#f5d6ba]"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>Replay 6s Bloom</span>
-                </button>
+              {isReceiverLink ? (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    data-testid="send-back-bouquet-btn"
+                    onClick={(e) => {
+                      onVibe(e);
+                      onSendBack(template);
+                    }}
+                    className="btn-vibe btn-send-back-glow flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold tracking-[-0.01em] sm:text-base"
+                  >
+                    <span>🌹 Send a Free 3D Bouquet Back</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    onVibe(e);
-                    onSendBack(template);
-                  }}
-                  className="btn-vibe btn-rose-glow flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
-                >
-                  <Send className="h-4 w-4" />
-                  <span>Send One Back</span>
-                </button>
-              </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleReplay}
+                      className="btn-vibe btn-code-glow inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium text-[#f5d6ba]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{replayLabel}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="bookmark-hint-btn"
+                      onClick={() => setShowBookmarkTip((prev) => !prev)}
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-[#f5d6ba]/25 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-[#f5e3cc] transition hover:border-[#f5d6ba]/50 hover:bg-white/[0.08]"
+                    >
+                      <span>Bookmark for Next Occasion ⭐</span>
+                    </button>
+                  </div>
+
+                  {showBookmarkTip && (
+                    <p
+                      data-testid="bookmark-tip-text"
+                      className="text-center text-[11px] text-[#f5d6ba]/90"
+                    >
+                      Press Ctrl+D / ⌘D (or Share → Add to Home Screen) to save BloomVibe3D for birthdays &amp; surprises.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={handleReplay}
+                    className="btn-vibe btn-code-glow flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-[#f5d6ba]"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    <span>{replayLabel}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      onVibe(e);
+                      onSendBack(template);
+                    }}
+                    className="btn-vibe btn-rose-glow flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
+                  >
+                    <Send className="h-4 w-4" />
+                    <span>Send One Back</span>
+                  </button>
+                </div>
+              )}
 
               <AdSlot slotNumber={10} compact />
             </div>
