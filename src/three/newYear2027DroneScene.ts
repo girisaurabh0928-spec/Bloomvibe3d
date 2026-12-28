@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { adaptiveDpi } from './adaptiveDpi';
 
 export interface NewYearDroneCallbacks {
+  paused?: boolean;
   onFlareWhistle?: () => void;
   onDetonation?: () => void;
   onLaunch?: () => void;
@@ -18,6 +19,7 @@ export interface NewYearDroneController {
   triggerVolleyAtClient: (clientX: number, clientY: number) => void;
   triggerGrandFinale: () => void;
   replayChoreography: () => void;
+  setPaused: (paused: boolean) => void;
   dispose: () => void;
 }
 
@@ -899,7 +901,10 @@ export function createNewYear2027DroneScene(
     launchStaggeredSalvo(3);
   };
 
-  replayChoreography();
+  let hasStarted = !callbacks.paused;
+  if (hasStarted) {
+    replayChoreography();
+  }
 
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
@@ -995,7 +1000,8 @@ export function createNewYear2027DroneScene(
 
   let rafId = 0;
   let lastNow = performance.now();
-  let paused = document.hidden;
+  let extPaused = Boolean(callbacks.paused);
+  let paused = extPaused || document.hidden;
 
   const tick = (now: number) => {
     if (paused || sceneDisposed) return;
@@ -1224,19 +1230,32 @@ export function createNewYear2027DroneScene(
     rafId = window.requestAnimationFrame(tick);
   };
 
-  const onVisibility = () => {
-    paused = document.hidden;
-    if (!paused) {
-      lastNow = performance.now();
-      rafId = window.requestAnimationFrame(tick);
-    } else {
+  const syncPausedState = () => {
+    const nextPaused = extPaused || document.hidden;
+    if (nextPaused === paused && rafId !== 0) return;
+    paused = nextPaused;
+    if (paused) {
       window.cancelAnimationFrame(rafId);
+      rafId = 0;
       scheduledTimers.forEach((id) => window.clearTimeout(id));
       scheduledTimers.clear();
+    } else if (!sceneDisposed) {
+      resize();
+      if (!hasStarted) {
+        hasStarted = true;
+        replayChoreography();
+      }
+      lastNow = performance.now();
+      window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(tick);
     }
   };
 
-  // Pre-warm shaders once so the first burst triggers zero shader compilation stalls
+  const onVisibility = () => {
+    syncPausedState();
+  };
+
+  // Pre-warm shaders once so first activation or burst triggers zero shader compilation stalls
   try {
     renderer.compile(scene, camera);
   } catch {
@@ -1248,21 +1267,37 @@ export function createNewYear2027DroneScene(
     composer.render();
   }
 
+  let resizeObserver: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+    resizeObserver = new ResizeObserver(() => {
+      if (!extPaused) resize();
+    });
+    resizeObserver.observe(canvas.parentElement);
+  }
+
   window.addEventListener('resize', resize, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
   lastNow = performance.now();
-  rafId = window.requestAnimationFrame(tick);
+  if (!paused) {
+    rafId = window.requestAnimationFrame(tick);
+  }
 
   return {
     triggerVolleyAtClient,
     triggerGrandFinale,
     replayChoreography,
+    setPaused: (nextExtPaused: boolean) => {
+      if (sceneDisposed) return;
+      extPaused = nextExtPaused;
+      syncPausedState();
+    },
     dispose: () => {
       sceneDisposed = true;
       unsubAdaptive();
       window.cancelAnimationFrame(rafId);
       scheduledTimers.forEach((id) => window.clearTimeout(id));
       scheduledTimers.clear();
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerUp);

@@ -107,6 +107,13 @@
   contain: layout paint;
 }
 
+[data-testid="bouquet-3d-viewport"],
+[data-testid="bouquet-3d-viewport"] canvas,
+[data-testid^="card-3d-slot-"],
+[data-testid^="card-3d-slot-"] canvas {
+  touch-action: pan-y !important;
+}
+
 .card-perf-contain {
   content-visibility: auto;
   contain-intrinsic-size: auto 427px;

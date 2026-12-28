@@ -1,6 +1,7 @@
 import { adaptiveDpi } from '../three/adaptiveDpi';
 
 export interface Fireworks2DCallbacks {
+  paused?: boolean;
   onLaunch?: () => void;
   onBoom?: (intensity: number) => void;
 }
@@ -10,6 +11,7 @@ export interface Fireworks2DController {
   setPointerHold: (active: boolean, clientX?: number, clientY?: number) => void;
   triggerPresetCelebration: () => void;
   replayShow: () => void;
+  setPaused: (paused: boolean) => void;
   dispose: () => void;
 }
 
@@ -88,6 +90,7 @@ export function createFireworks2DOverlay(
       setPointerHold: () => {},
       triggerPresetCelebration: () => {},
       replayShow: () => {},
+      setPaused: () => {},
       dispose: () => {},
     };
   }
@@ -405,13 +408,17 @@ export function createFireworks2DOverlay(
     seedOpeningSky();
   };
 
-  seedOpeningSky();
+  let hasStarted = !callbacks.paused;
+  if (hasStarted) {
+    seedOpeningSky();
+  }
 
   let salvoTimer = 0;
   let elapsed = 0;
   let lastNow = performance.now();
   let rafId = 0;
-  let paused = document.hidden;
+  let extPaused = Boolean(callbacks.paused);
+  let paused = extPaused || document.hidden;
 
   const tick = (now: number) => {
     if (paused) return;
@@ -585,32 +592,55 @@ export function createFireworks2DOverlay(
     rafId = window.requestAnimationFrame(tick);
   };
 
-  const onVisibility = () => {
-    paused = document.hidden;
+  const syncPaused = () => {
+    const nextPaused = extPaused || document.hidden;
+    if (nextPaused === paused && rafId !== 0) return;
+    paused = nextPaused;
     if (!paused) {
+      resize();
+      if (!hasStarted) {
+        hasStarted = true;
+        seedOpeningSky();
+      }
       lastNow = performance.now();
+      window.cancelAnimationFrame(rafId);
       rafId = window.requestAnimationFrame(tick);
     } else {
       window.cancelAnimationFrame(rafId);
+      rafId = 0;
+      scheduledTimers.forEach((id) => window.clearTimeout(id));
+      scheduledTimers.clear();
     }
+  };
+
+  const onVisibility = () => {
+    syncPaused();
   };
 
   let resizeObserver: ResizeObserver | null = null;
   if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
-    resizeObserver = new ResizeObserver(() => resize());
+    resizeObserver = new ResizeObserver(() => {
+      if (!extPaused) resize();
+    });
     resizeObserver.observe(canvas.parentElement);
   }
 
   window.addEventListener('resize', resize, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
   lastNow = performance.now();
-  rafId = window.requestAnimationFrame(tick);
+  if (!paused) {
+    rafId = window.requestAnimationFrame(tick);
+  }
 
   return {
     triggerClusterAtClient,
     setPointerHold,
     triggerPresetCelebration,
     replayShow,
+    setPaused: (nextExtPaused: boolean) => {
+      extPaused = nextExtPaused;
+      syncPaused();
+    },
     dispose: () => {
       unsubAdaptive();
       window.cancelAnimationFrame(rafId);

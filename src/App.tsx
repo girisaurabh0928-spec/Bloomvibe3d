@@ -89,12 +89,15 @@ export default function App() {
   const [senderStep, setSenderStep] = useState(1);
   const [receiverStep, setReceiverStep] = useState(0);
   const [opensBump, setOpensBump] = useState(0);
-  const visitedBouquetsRef = useRef(activeTheme === 'bouquets');
+  const [secondaryTabReady, setSecondaryTabReady] = useState(false);
 
   const heroTemplate = TEMPLATES[0];
   const anyModalOpen = Boolean(
     codeTemplate || shareTemplate || giftState || showInquiry || showNewYearFullReveal,
   );
+  const isNewYearInlineActive =
+    activeTheme === 'newyear2027' && !showNewYearFullReveal && !giftState?.isNewYearReveal;
+  const isBouquetsActive = activeTheme === 'bouquets';
 
   // Signal shared background 3D grid canvas to auto-pause while any modal is open
   useEffect(() => {
@@ -104,19 +107,51 @@ export default function App() {
     };
   }, [anyModalOpen]);
 
-  // Pause & dispose inactive bouquet grid scenes when switching away from Bouquets tab
+  // Preload & pre-warm the inactive tab silently after initial load (requestIdleCallback / 800ms) for 0ms instant switching
   useEffect(() => {
-    if (activeTheme === 'bouquets') {
-      visitedBouquetsRef.current = true;
-      void import('./three/sharedBouquetRenderer').then(({ sharedBouquetRenderer }) => {
-        sharedBouquetRenderer.setThemePaused(false);
+    let cancelled = false;
+    let idleId = 0;
+    let timerId = 0;
+    const warmSecondary = () => {
+      if (cancelled) return;
+      void Promise.all([
+        import('./components/NewYear2027Scene'),
+        import('./three/newYear2027DroneScene'),
+        import('./components/BouquetsTabSection'),
+        import('./three/bouquetScene'),
+      ]).then(() => {
+        if (!cancelled) {
+          setSecondaryTabReady(true);
+        }
       });
-    } else if (visitedBouquetsRef.current) {
-      void import('./three/sharedBouquetRenderer').then(({ sharedBouquetRenderer }) => {
-        sharedBouquetRenderer.setThemePaused(true);
-      });
+    };
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(warmSecondary, { timeout: 800 });
+    } else {
+      timerId = window.setTimeout(warmSecondary, 800);
     }
-  }, [activeTheme]);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+      const wCancel = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idleId && typeof wCancel.cancelIdleCallback === 'function') {
+        wCancel.cancelIdleCallback(idleId);
+      }
+    };
+  }, []);
+
+  // Pause inactive bouquet grid rAF loop without destroying WebGL shaders/buffers for 0ms tab switches
+  useEffect(() => {
+    if (!isBouquetsActive && !secondaryTabReady) return;
+    void import('./three/sharedBouquetRenderer').then(({ sharedBouquetRenderer }) => {
+      sharedBouquetRenderer.setThemePaused(!isBouquetsActive);
+    });
+  }, [isBouquetsActive, secondaryTabReady]);
 
   // Unlock Web Audio on first user interaction for iOS Safari
   useEffect(() => {
@@ -447,68 +482,73 @@ export default function App() {
           </div>
         </div>
 
-        {activeTheme === 'newyear2027' && !showNewYearFullReveal && !giftState?.isNewYearReveal && (
-          <Suspense
-            fallback={
-              <div className="flex h-[46dvh] min-h-[250px] items-center justify-center rounded-2xl border border-white/[0.08] bg-[#050507] text-xs font-medium tracking-[0.22em] text-[#F5D791]/80 uppercase min-[769px]:h-auto min-[769px]:min-h-[66vh] min-[769px]:rounded-3xl">
-                Preparing Obsidian Sky…
-              </div>
-            }
-          >
-            <NewYear2027Scene
-              initialPresetIndex={newYearPresetIdx}
-              onPresetChange={setNewYearPresetIdx}
-              onOpenCodeModal={(shareUrl, message) =>
-                setNewYearCodePayload({ shareUrl, message })
+        {(isNewYearInlineActive || secondaryTabReady) && (
+          <div className={isNewYearInlineActive ? 'block' : 'hidden'} aria-hidden={!isNewYearInlineActive}>
+            <Suspense
+              fallback={
+                <div className="flex h-[46dvh] min-h-[250px] items-center justify-center rounded-2xl border border-white/[0.08] bg-[#050507] text-xs font-medium tracking-[0.22em] text-[#F5D791]/80 uppercase min-[769px]:h-auto min-[769px]:min-h-[66vh] min-[769px]:rounded-3xl">
+                  Preparing Obsidian Sky…
+                </div>
               }
-              onPreviewGiftBox={(idx) => {
-                setNewYearPresetIdx(idx);
-                setGiftState({
-                  template: heroTemplate,
-                  payload: {
-                    templateId: heroTemplate.id,
-                    toName: '',
-                    message: NEW_YEAR_PRESETS[idx],
-                    fromName: '',
-                  },
-                  locked: false,
-                  skipSeal: false,
-                  isReceiverLink: false,
-                  isNewYearReveal: true,
-                });
-              }}
-            />
-          </Suspense>
+            >
+              <NewYear2027Scene
+                initialPresetIndex={newYearPresetIdx}
+                paused={!isNewYearInlineActive || anyModalOpen}
+                onPresetChange={setNewYearPresetIdx}
+                onOpenCodeModal={(shareUrl, message) =>
+                  setNewYearCodePayload({ shareUrl, message })
+                }
+                onPreviewGiftBox={(idx) => {
+                  setNewYearPresetIdx(idx);
+                  setGiftState({
+                    template: heroTemplate,
+                    payload: {
+                      templateId: heroTemplate.id,
+                      toName: '',
+                      message: NEW_YEAR_PRESETS[idx],
+                      fromName: '',
+                    },
+                    locked: false,
+                    skipSeal: false,
+                    isReceiverLink: false,
+                    isNewYearReveal: true,
+                  });
+                }}
+              />
+            </Suspense>
+          </div>
         )}
 
-        {activeTheme === 'bouquets' && (
-          <Suspense
-            fallback={
-              <div className="mt-4 flex h-[44dvh] min-h-[260px] items-center justify-center rounded-2xl border border-white/10 bg-[#110a15] text-xs font-medium tracking-[0.2em] text-[#f5d6ba]/80 uppercase sm:h-[48dvh]">
-                Loading 3D Rose Bouquets…
-              </div>
-            }
-          >
-            <BouquetsTabSection
-              query={query}
-              onQueryChange={setQuery}
-              activeCategory={activeCategory}
-              onCategoryChange={setActiveCategory}
-              heroTemplate={heroTemplate}
-              paused={anyModalOpen}
-              opensBump={opensBump}
-              senderStep={senderStep}
-              receiverStep={receiverStep}
-              onOpenTemplateInstant={openTemplateInstant}
-              onHeroReady={handleHeroReady}
-              onTriggerVibe={triggerVibe}
-              onQuickOpenChime={handleQuickOpenChime}
-              onOpenShare={handleOpenShare}
-              onOpenCode={handleOpenCode}
-              onLaunchCustomGift={handleLaunchCustomGift}
-              onScrollToSection={scrollToSection}
-            />
-          </Suspense>
+        {(isBouquetsActive || secondaryTabReady) && (
+          <div className={isBouquetsActive ? 'block' : 'hidden'} aria-hidden={!isBouquetsActive}>
+            <Suspense
+              fallback={
+                <div className="mt-4 flex h-[44dvh] min-h-[260px] items-center justify-center rounded-2xl border border-white/10 bg-[#110a15] text-xs font-medium tracking-[0.2em] text-[#f5d6ba]/80 uppercase sm:h-[48dvh]">
+                  Loading 3D Rose Bouquets…
+                </div>
+              }
+            >
+              <BouquetsTabSection
+                query={query}
+                onQueryChange={setQuery}
+                activeCategory={activeCategory}
+                onCategoryChange={setActiveCategory}
+                heroTemplate={heroTemplate}
+                paused={anyModalOpen || !isBouquetsActive}
+                opensBump={opensBump}
+                senderStep={senderStep}
+                receiverStep={receiverStep}
+                onOpenTemplateInstant={openTemplateInstant}
+                onHeroReady={handleHeroReady}
+                onTriggerVibe={triggerVibe}
+                onQuickOpenChime={handleQuickOpenChime}
+                onOpenShare={handleOpenShare}
+                onOpenCode={handleOpenCode}
+                onLaunchCustomGift={handleLaunchCustomGift}
+                onScrollToSection={scrollToSection}
+              />
+            </Suspense>
+          </div>
         )}
       </main>
 

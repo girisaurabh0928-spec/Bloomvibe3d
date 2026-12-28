@@ -208,15 +208,25 @@ export { CodeModalMediumRectAd as MediumRectAdCard };
  * New Year 2027 control card. Uses the exact same active Adsterra 320x50 key
  * (`46b693ada14f5ed0400101ff0ce9f9a9`) via the serialized `window.atOptions` queue.
  */
-export function NewYearInlineStripAd({ className = 'mt-4' }: { className?: string }) {
+export function NewYearInlineStripAd({
+  className = 'mt-4',
+  active = true,
+}: {
+  className?: string;
+  active?: boolean;
+}) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const injectedRef = useRef(false);
 
   useEffect(() => {
+    if (!active || injectedRef.current) return;
     const container = containerRef.current;
     if (!container) return;
 
     let cancelled = false;
     const cancelSchedule = scheduleAfterIdle(() => {
+      if (cancelled || injectedRef.current) return;
+      injectedRef.current = true;
       enqueueAtOptionsScript(container, MOBILE_STRIP_KEY, 320, 50, () => cancelled);
     }, 150);
 
@@ -224,7 +234,7 @@ export function NewYearInlineStripAd({ className = 'mt-4' }: { className?: strin
       cancelled = true;
       cancelSchedule();
     };
-  }, []);
+  }, [active]);
 
   return (
     <div

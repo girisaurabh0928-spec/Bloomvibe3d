@@ -1161,12 +1161,18 @@ class SharedBouquetRenderer {
   }
 
   public setThemePaused(paused: boolean) {
+    if (this.themePaused === paused) return;
     this.themePaused = paused;
     if (paused) {
-      this.disposeGpuResources();
+      this.stopLoop();
+      this.lastLoopNow = 0;
     } else {
       const now = performance.now();
       for (const entry of this.entries.values()) {
+        if (entry.el.clientWidth >= 120 && entry.el.clientHeight >= 120) {
+          entry.width = entry.el.clientWidth;
+          entry.height = entry.el.clientHeight;
+        }
         if (entry.sceneData) entry.sceneData.lastTick = now;
       }
       this.wakeIfNeeded();

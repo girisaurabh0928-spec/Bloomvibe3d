@@ -28,6 +28,7 @@ import { trackEvent } from '../utils/analytics';
 
 interface NewYear2027SceneProps {
   initialPresetIndex?: number;
+  paused?: boolean;
   onPresetChange?: (index: number) => void;
   onPreviewGiftBox?: (presetIndex: number) => void;
   onOpenCodeModal?: (shareUrl: string, message: string) => void;
@@ -37,6 +38,7 @@ interface NewYear2027SceneProps {
 
 export function NewYear2027Scene({
   initialPresetIndex = 0,
+  paused = false,
   onPresetChange,
   onPreviewGiftBox,
   onOpenCodeModal,
@@ -51,6 +53,8 @@ export function NewYear2027Scene({
   const controllerRef = useRef<NewYearDroneController | null>(null);
   const fireworks2dRef = useRef<Fireworks2DController | null>(null);
   const pointerHeldRef = useRef(false);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   useEffect(() => {
     setPresetIdx(initialPresetIndex);
@@ -84,6 +88,7 @@ export function NewYear2027Scene({
 
     if (overlay2d) {
       fireworks2dRef.current = createFireworks2DOverlay(overlay2d, {
+        paused: pausedRef.current,
         onLaunch: () => playFireworkLaunch(),
         onBoom: (intensity) => playFireworkBoom(intensity),
       });
@@ -100,6 +105,7 @@ export function NewYear2027Scene({
       timerId = window.setTimeout(() => {
         if (disposed || !canvas.isConnected) return;
         const controller = createNewYear2027DroneScene(canvas, {
+          paused: pausedRef.current,
           onFlareWhistle: () => playFlareWhistle(),
           onDetonation: () => playGrandDetonation(),
           onGrandVolley: () => playGrandVolleyChime(),
@@ -120,6 +126,11 @@ export function NewYear2027Scene({
       controllerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    controllerRef.current?.setPaused(paused);
+    fireworks2dRef.current?.setPaused(paused);
+  }, [paused]);
 
   const handleToggleSound = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -206,6 +217,7 @@ export function NewYear2027Scene({
   return (
     <section
       data-testid="newyear-2027-scene"
+      data-paused={String(paused)}
       className={
         fullScreenReveal
           ? 'fixed inset-0 z-[82] flex flex-col bg-[#02040a] pb-[70px]'
@@ -387,7 +399,10 @@ export function NewYear2027Scene({
 
       {/* 320x50 Adsterra banner immediately 10px below the two glowing buttons on mobile (and below desktop controls) */}
       {!fullScreenReveal && (
-        <NewYearInlineStripAd className="order-3 mt-[10px] min-[769px]:order-4 min-[769px]:mt-4" />
+        <NewYearInlineStripAd
+          active={!paused}
+          className="order-3 mt-[10px] min-[769px]:order-4 min-[769px]:mt-4"
+        />
       )}
 
       {/* Remaining New Year controls right below the 320x50 bar on mobile (and right below 3D card on desktop) */}

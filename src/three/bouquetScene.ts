@@ -100,7 +100,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
-  renderer.domElement.style.touchAction = 'none';
+  renderer.domElement.style.setProperty('touch-action', 'pan-y', 'important');
   renderer.domElement.setAttribute('aria-label', `Interactive 3D bouquet: ${template.name}`);
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
@@ -130,19 +130,21 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const computeFov = (aspect: number) =>
     aspect < 0.85 ? Math.min(58, HERO_FOV / Math.max(0.72, aspect * 0.92)) : HERO_FOV;
   const camera = new THREE.PerspectiveCamera(computeFov(width / height), width / height, 0.1, 40);
-  const defaultCamPos = new THREE.Vector3(0, 1.0, 5.3);
+  const defaultCamPos = new THREE.Vector3(0, 0.87, 5.3);
   const defaultTarget = new THREE.Vector3(0, 0.1, 0);
   camera.position.copy(defaultCamPos);
 
   const controls = new OrbitControls(camera, renderer.domElement);
+  renderer.domElement.style.setProperty('touch-action', 'pan-y', 'important');
   controls.target.copy(defaultTarget);
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.06;
   controls.enablePan = false;
+  controls.enableZoom = false;
   controls.minDistance = 2.4;
   controls.maxDistance = 8.5;
-  controls.minPolarAngle = 0.2;
-  controls.maxPolarAngle = Math.PI * 0.56;
+  controls.minPolarAngle = Math.PI / 2.2;
+  controls.maxPolarAngle = Math.PI / 2.2;
   controls.autoRotate = false;
   controls.update();
 
@@ -745,7 +747,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       const alpha = 1 - Math.exp(-dt * (resettingCam ? 3.2 : 1.7));
       camera.position.lerp(_targetCam.copy(defaultCamPos), alpha);
       controls.target.lerp(defaultTarget, alpha);
-      if (camera.position.distanceTo(defaultCamPos) < 0.015) {
+      if (camera.position.distanceTo(defaultCamPos) < 0.025) {
         camera.position.copy(defaultCamPos);
         controls.target.copy(defaultTarget);
         resettingCam = false;
@@ -884,13 +886,28 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       if (paused) {
         pausedAt = performance.now();
         stopFrames();
-      } else if (!tabHidden && !prefersReduced) {
-        const pauseDuration = pausedAt > 0 ? performance.now() - pausedAt : 0;
-        startTime += pauseDuration;
-        lastFrameAt = performance.now();
-        tick(performance.now());
       } else {
-        renderOnce(performance.now());
+        const nw = container.clientWidth;
+        const nh = container.clientHeight;
+        if (nw >= 120 && nh >= 120 && (nw !== curWidth || nh !== curHeight)) {
+          curWidth = nw;
+          curHeight = nh;
+          const nextAspect = nw / nh;
+          camera.fov = computeFov(nextAspect);
+          camera.aspect = nextAspect;
+          camera.updateProjectionMatrix();
+          renderer.setSize(nw, nh);
+          composer?.setSize(nw, nh);
+          bloomPass?.resolution.set(Math.max(1, nw / 2), Math.max(1, nh / 2));
+        }
+        if (!tabHidden && !prefersReduced) {
+          const pauseDuration = pausedAt > 0 ? performance.now() - pausedAt : 0;
+          startTime += pauseDuration;
+          lastFrameAt = performance.now();
+          tick(performance.now());
+        } else {
+          renderOnce(performance.now());
+        }
       }
     },
     dispose: () => {
