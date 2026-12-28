@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye } from 'lucide-react';
+import { formatVisitorDisplayCounts } from '../utils/visitorDisplay';
 
 const OPENS_STORAGE_KEY = 'bv3d_bouquet_opens_v1';
 const CHANNEL_NAME = 'bv3d-live-presence';
@@ -75,6 +76,8 @@ export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
     };
   }, []);
 
+  const { label } = formatVisitorDisplayCounts(activeTabs, opens);
+
   return (
     <div
       data-testid="live-visitor-badge"
@@ -85,9 +88,7 @@ export function LiveVisitorBadge({ opensBump = 0 }: { opensBump?: number }) {
         className="h-1.5 w-1.5 rounded-full bg-[#34d399] shadow-[0_0_8px_rgba(52,211,153,0.9)]"
       />
       <Eye className="h-3 w-3 text-[#e6c786]" aria-hidden="true" />
-      <span className="font-mono-code tabular-nums">
-        {activeTabs} live · {opens} {opens === 1 ? 'open' : 'opens'}
-      </span>
+      <span className="font-mono-code tabular-nums">{label}</span>
     </div>
   );
 }

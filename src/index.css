@@ -264,6 +264,247 @@
   animation: giftGlowPulse 2.4s ease-in-out infinite;
 }
 
+@keyframes rbBodyBounce {
+  0%, 100% {
+    transform: translateY(0px) rotate(6deg);
+  }
+  25% {
+    transform: translateY(-5.5px) rotate(8.5deg);
+  }
+  50% {
+    transform: translateY(0px) rotate(6deg);
+  }
+  75% {
+    transform: translateY(-5.5px) rotate(8.5deg);
+  }
+}
+
+@keyframes rbThighFront {
+  0%, 100% {
+    transform: rotate(-34deg);
+  }
+  50% {
+    transform: rotate(36deg);
+  }
+}
+
+@keyframes rbShinFront {
+  0%, 100% {
+    transform: rotate(18deg);
+  }
+  25% {
+    transform: rotate(52deg);
+  }
+  50% {
+    transform: rotate(8deg);
+  }
+  75% {
+    transform: rotate(28deg);
+  }
+}
+
+@keyframes rbThighBack {
+  0%, 100% {
+    transform: rotate(36deg);
+  }
+  50% {
+    transform: rotate(-34deg);
+  }
+}
+
+@keyframes rbShinBack {
+  0%, 100% {
+    transform: rotate(10deg);
+  }
+  25% {
+    transform: rotate(28deg);
+  }
+  50% {
+    transform: rotate(20deg);
+  }
+  75% {
+    transform: rotate(54deg);
+  }
+}
+
+@keyframes rbArmBack {
+  0%, 100% {
+    transform: rotate(-34deg);
+  }
+  50% {
+    transform: rotate(26deg);
+  }
+}
+
+@keyframes rbForearmBack {
+  0%, 100% {
+    transform: rotate(-32deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+
+@keyframes rbScarfFlutter {
+  0%, 100% {
+    transform: rotate(-5deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(7deg) scaleX(1.07);
+  }
+}
+
+@keyframes rbShadowPulse {
+  0%, 100% {
+    transform: scaleX(1.06);
+    opacity: 0.42;
+  }
+  25%, 75% {
+    transform: scaleX(0.78);
+    opacity: 0.24;
+  }
+}
+
+@keyframes rbBouquetPulse {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.rb-body-bounce {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: rbBodyBounce 0.44s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+.rb-thigh-front {
+  transform-box: fill-box;
+  transform-origin: 50% 8%;
+  animation: rbThighFront 0.44s ease-in-out infinite;
+}
+
+.rb-shin-front {
+  transform-box: fill-box;
+  transform-origin: 50% 8%;
+  animation: rbShinFront 0.44s ease-in-out infinite;
+}
+
+.rb-thigh-back {
+  transform-box: fill-box;
+  transform-origin: 50% 8%;
+  animation: rbThighBack 0.44s ease-in-out infinite;
+}
+
+.rb-shin-back {
+  transform-box: fill-box;
+  transform-origin: 50% 8%;
+  animation: rbShinBack 0.44s ease-in-out infinite;
+}
+
+.rb-arm-back {
+  transform-box: fill-box;
+  transform-origin: 50% 10%;
+  animation: rbArmBack 0.44s ease-in-out infinite;
+}
+
+.rb-forearm-back {
+  transform-box: fill-box;
+  transform-origin: 18% 18%;
+  animation: rbForearmBack 0.44s ease-in-out infinite;
+}
+
+.rb-scarf {
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: rbScarfFlutter 0.36s ease-in-out infinite;
+}
+
+.rb-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rbShadowPulse 0.44s ease-in-out infinite;
+}
+
+.rb-bouquet-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rbBouquetPulse 1.05s ease-in-out infinite;
+}
+
+.btn-glow-gold {
+  opacity: 1 !important;
+  background: #ffd000 !important;
+  color: #000000 !important;
+  font-weight: 800;
+  border: 1.5px solid #fff3a1;
+  box-shadow: 0 0 22px #ffd000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+}
+
+.btn-glow-whatsapp {
+  opacity: 1 !important;
+  background: #25d366 !important;
+  color: #ffffff !important;
+  font-weight: 800;
+  border: 1.5px solid #a6f7c2;
+  box-shadow: 0 0 22px #25d366 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+}
+
+.btn-glow-gold:hover,
+.btn-glow-gold:focus-visible,
+.btn-glow-gold:active,
+.btn-glow-whatsapp:hover,
+.btn-glow-whatsapp:focus-visible,
+.btn-glow-whatsapp:active {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+@keyframes newYearTitlePulse {
+  0%, 100% {
+    transform: scale(0.95);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.animate-ny-title-pulse {
+  animation: newYearTitlePulse 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ny-title-shadow {
+  -webkit-text-stroke: 0.75px rgba(4, 5, 10, 0.72);
+  text-shadow:
+    0 2px 6px rgba(4, 5, 10, 0.99),
+    0 0 16px rgba(4, 5, 10, 0.98),
+    0 0 28px rgba(255, 212, 102, 0.52);
+}
+
+.ny-subtitle-crisp {
+  color: #fff8dc;
+  font-weight: 900;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2px #05050a;
+  text-shadow:
+    0 2px 6px #000000,
+    0 0 14px #000000,
+    0 0 22px rgba(255, 208, 0, 0.85);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -273,7 +514,18 @@
   .animate-gift-shake,
   .animate-gift-glow,
   .animate-gift-lid-pop,
-  .skeleton-shimmer {
+  .skeleton-shimmer,
+  .rb-body-bounce,
+  .rb-thigh-front,
+  .rb-shin-front,
+  .rb-thigh-back,
+  .rb-shin-back,
+  .rb-arm-back,
+  .rb-forearm-back,
+  .rb-scarf,
+  .rb-shadow,
+  .rb-bouquet-glow,
+  .animate-ny-title-pulse {
     animation: none;
   }
   .card-3d,

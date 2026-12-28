@@ -155,8 +155,9 @@ class SharedBouquetRenderer {
 
     let renderer: THREE.WebGLRenderer;
     try {
+      const isHighDpi = typeof window !== 'undefined' && (window.devicePixelRatio || 1) >= 1.5;
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !isHighDpi,
         alpha: false,
         powerPreference: 'high-performance',
       });

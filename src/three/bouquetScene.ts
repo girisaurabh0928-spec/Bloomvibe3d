@@ -80,8 +80,9 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const width = Math.max(240, container.clientWidth || 480);
   const height = Math.max(200, container.clientHeight || (compact ? 280 : 440));
 
+  const isHighDpi = typeof window !== 'undefined' && (window.devicePixelRatio || 1) >= 1.5;
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isHighDpi,
     powerPreference: 'high-performance',
     alpha: false,
   });

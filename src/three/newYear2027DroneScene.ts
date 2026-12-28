@@ -635,9 +635,9 @@ export function createNewYear2027DroneScene(
   // ------------------------------------------------------------------
   // 5. Colossal 2.0s Expanding Shockwave Ring Mesh
   // ------------------------------------------------------------------
-  const ringGeo = new THREE.RingGeometry(0.82, 1.0, 64);
+  const ringGeo = new THREE.RingGeometry(0.965, 1.0, 64);
   const ringMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(1.25, 1.12, 0.82),
+    color: 0xffdf88,
     transparent: true,
     opacity: 0,
     side: THREE.DoubleSide,
@@ -673,19 +673,21 @@ export function createNewYear2027DroneScene(
   sparkGeo.setAttribute('color', sparkColAttr);
 
   const sparkMat = new THREE.PointsMaterial({
-    size: isMobile ? 0.95 : 1.08,
+    size: isMobile ? 1.65 : 1.75,
     map: glowTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.98,
+    opacity: 1.0,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  scene.add(new THREE.Points(sparkGeo, sparkMat));
+  const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
+  sparkPoints.frustumCulled = false;
+  scene.add(sparkPoints);
   disposables.push(sparkGeo, sparkMat);
 
-  // Rocket pool for harbor celebration & hold-to-fire Finale Volleys
-  const rockets: RocketState[] = Array.from({ length: 18 }, () => ({
+  // Rocket pool for non-stop harbor fireworks & hold-to-fire Finale Volleys
+  const rockets: RocketState[] = Array.from({ length: 36 }, () => ({
     active: false,
     x: 0,
     y: -100,
@@ -741,12 +743,21 @@ export function createNewYear2027DroneScene(
   let flareWhistled = false;
   let detonated = false;
   let shockRingAge = -1;
-  let autoSalvoCooldown = 4.6;
+  let autoSalvoCooldown = 0.25;
   let emberEmitCooldown = 0;
   let holdActive = false;
   let holdCooldown = 0;
   let holdTargetX = 0;
   let holdTargetY = 17;
+  const ROCKET_STYLES: BurstStyle[] = ['willow', 'diamond', 'chrysanthemum'];
+  const scheduledTimers = new Set<number>();
+  const scheduleTimer = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      scheduledTimers.delete(id);
+      fn();
+    }, ms);
+    scheduledTimers.add(id);
+  };
 
   const triggerBurst = (x: number, y: number, z: number, style: BurstStyle, intensity = 1) => {
     const palette = STYLE_COLORS[style];
@@ -803,10 +814,9 @@ export function createNewYear2027DroneScene(
   const launchRocket = (targetX?: number, targetY?: number, styleOverride?: BurstStyle, z = -25) => {
     const slot = rockets.find((r) => !r.active);
     if (!slot) return;
-    const styles: BurstStyle[] = ['willow', 'diamond', 'chrysanthemum'];
-    const style = styleOverride ?? styles[Math.floor(Math.random() * styles.length)];
-    const x = targetX ?? (Math.random() - 0.5) * 40;
-    const goalY = targetY ?? (12.5 + Math.random() * 10);
+    const style = styleOverride ?? ROCKET_STYLES[Math.floor(Math.random() * ROCKET_STYLES.length)];
+    const x = targetX ?? (Math.random() - 0.5) * 44;
+    const goalY = targetY ?? (12.5 + Math.random() * 10.5);
     const vy = Math.sqrt(2 * 9.8 * Math.max(8, goalY)) + 1.8;
     slot.active = true;
     slot.x = x;
@@ -838,27 +848,51 @@ export function createNewYear2027DroneScene(
     callbacks.onDetonation?.();
   };
 
+  const launchStaggeredSalvo = (count: 2 | 3) => {
+    const baseOffset = Math.floor(Math.random() * ROCKET_STYLES.length);
+    for (let s = 0; s < count; s++) {
+      const lane = count === 2 ? (s === 0 ? -12.5 : 12.5) : (s - 1) * 14;
+      const tx = lane + (Math.random() - 0.5) * 8.5;
+      const ty = 15.5 + Math.random() * 8.5;
+      const style = ROCKET_STYLES[(baseOffset + s) % ROCKET_STYLES.length];
+      const zOffset = -25 + (s - 1) * 2.5;
+      if (s === 0) {
+        launchRocket(tx, ty, style, zOffset);
+      } else {
+        scheduleTimer(() => {
+          launchRocket(tx, ty, style, zOffset);
+        }, s * 150);
+      }
+    }
+  };
+
   const replayChoreography = () => {
+    scheduledTimers.forEach((id) => window.clearTimeout(id));
+    scheduledTimers.clear();
+
     showTime = 0;
     flareWhistled = false;
     detonated = false;
     shockRingAge = -1;
     ringMat.opacity = 0;
     titleGroup.visible = false;
-    titleGroup.scale.setScalar(0.01);
-    titleGroup.position.set(0, 10.6, -30);
-    titleReflMat.opacity = 0;
-    oceanUniforms.uTitleGlow.value = 0;
-    autoSalvoCooldown = 4.6;
+    titleReflMat.opacity = 0.28;
+    oceanUniforms.uTitleGlow.value = 0.85;
+    autoSalvoCooldown = 0.55;
     if (reducedMotion) {
       showTime = 4.2;
       detonated = true;
-      titleGroup.visible = true;
-      titleGroup.position.set(0, 10.6, -17.5);
-      titleGroup.scale.setScalar(1);
+      titleGroup.visible = false;
       titleReflMat.opacity = 0.34;
       oceanUniforms.uTitleGlow.value = 1;
+      return;
     }
+
+    // Immediate opening blooms + staggered rockets from t = 0 so sky is never empty
+    triggerBurst(-12, 18.5, -26, 'willow', 1.15);
+    scheduleTimer(() => triggerBurst(12.5, 19.5, -25, 'chrysanthemum', 1.1), 180);
+    scheduleTimer(() => triggerBurst(0, 22.0, -27, 'diamond', 1.05), 360);
+    launchStaggeredSalvo(3);
   };
 
   replayChoreography();
@@ -887,10 +921,10 @@ export function createNewYear2027DroneScene(
     // Immediate rhythmic volley burst + expanding ocean shockwave
     triggerBurst(holdTargetX, holdTargetY, -24, 'willow', 1.25);
     callbacks.onBoom?.(1.1);
-    window.setTimeout(() => {
+    scheduleTimer(() => {
       triggerBurst(holdTargetX - 8, holdTargetY - 1.5, -26, 'diamond', 0.95);
     }, 120);
-    window.setTimeout(() => {
+    scheduleTimer(() => {
       triggerBurst(holdTargetX + 8, holdTargetY - 1.0, -25, 'chrysanthemum', 1.0);
     }, 240);
 
@@ -913,7 +947,7 @@ export function createNewYear2027DroneScene(
   const triggerGrandFinale = () => {
     triggerBurst(-13, 16.5, -24, 'willow', 1.3);
     triggerBurst(13, 17, -25, 'chrysanthemum', 1.3);
-    window.setTimeout(() => {
+    scheduleTimer(() => {
       triggerBurst(0, 20.5, -27, 'diamond', 1.45);
       callbacks.onBoom?.(1.25);
     }, 220);
@@ -926,8 +960,8 @@ export function createNewYear2027DroneScene(
     const parent = canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
-    const w = Math.max(300, Math.floor(rect.width));
-    const h = Math.max(360, Math.floor(rect.height));
+    const w = Math.max(280, Math.floor(rect.width));
+    const h = Math.max(180, Math.floor(rect.height));
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     bloomPass.setSize(Math.floor(w * 0.5), Math.floor(h * 0.5));
@@ -1003,51 +1037,17 @@ export function createNewYear2027DroneScene(
         ringMat.opacity = 0;
       } else {
         shockRing.scale.setScalar(1 + rp * 26);
-        ringMat.opacity = Math.pow(1 - rp, 2) * 0.85;
+        ringMat.opacity = Math.pow(1 - rp, 2.2) * 0.28;
       }
     }
 
-    // 2.5s – 4.0s: Heavy 3D extruded brushed-gold & burning sparkler-edged title emerges forward!
-    if (showTime >= 2.5) {
-      const rp = Math.min(1, (showTime - 2.5) / 1.5);
+    // Keep crisp golden reflection column across ocean shader; foreground DOM text handles pulsing 2027 headline above z-[5] fireworks
+    {
+      const rp = Math.min(1, showTime / 0.75);
       const easeBack = 1 - Math.pow(1 - rp, 3);
-      titleGroup.visible = true;
-      titleGroup.position.set(0, 10.6 + (reducedMotion ? 0 : Math.sin(showTime * 1.2) * 0.14), -30 + easeBack * 12.5);
-      titleGroup.scale.setScalar(0.55 + easeBack * 0.45);
-      titleGroup.rotation.y = reducedMotion ? 0 : Math.sin(showTime * 0.45) * 0.055;
-      titleReflMat.opacity = 0.34 * easeBack;
-      oceanUniforms.uTitleGlow.value = easeBack;
-
-      // Subtle burning sparkler rim particles + molten golden embers dripping behind the #FFD466 faces
-      if (!reducedMotion && titleAssets.edgeAnchors.length > 0) {
-        emberEmitCooldown -= dt;
-        if (emberEmitCooldown <= 0) {
-          const perTick = isMobile ? 2 : 4;
-          for (let k = 0; k < perTick; k++) {
-            const a = titleAssets.edgeAnchors[Math.floor(Math.random() * titleAssets.edgeAnchors.length)];
-            const wx = a.x * titleGroup.scale.x + titleGroup.position.x;
-            const wy = a.y * titleGroup.scale.y + titleGroup.position.y;
-            const wz = titleGroup.position.z - 0.08;
-            const isDrip = Math.random() < 0.3;
-            emitSpark(
-              wx,
-              wy,
-              wz,
-              (Math.random() - 0.5) * (isDrip ? 0.45 : 1.7),
-              isDrip ? -1.1 - Math.random() * 1.5 : (Math.random() - 0.25) * 1.8,
-              (Math.random() - 0.5) * 0.9,
-              1.05,
-              0.84,
-              0.42,
-              isDrip ? 2.2 + Math.random() * 0.7 : 0.28 + Math.random() * 0.26,
-              isDrip ? 0.99 : 0.92,
-              isDrip ? 4.8 : 2.2,
-              isDrip ? 1 : 0,
-            );
-          }
-          emberEmitCooldown = 0.048;
-        }
-      }
+      titleGroup.visible = false;
+      titleReflMat.opacity = 0.28 + 0.08 * easeBack;
+      oceanUniforms.uTitleGlow.value = 0.85 + 0.15 * easeBack;
     }
 
     // Hold-to-fire rapid-fire rhythmic "Finale Volley" rockets
@@ -1064,12 +1064,13 @@ export function createNewYear2027DroneScene(
       }
     }
 
-    // Ambient choreographed harbor salvos after the grand reveal
-    if (detonated && !reducedMotion) {
+    // Zero-gap continuous fireworks salvo (2-3 staggered rockets every 0.5s-0.7s forever)
+    if (!reducedMotion) {
       autoSalvoCooldown -= dt;
       if (autoSalvoCooldown <= 0) {
-        launchRocket();
-        autoSalvoCooldown = 1.25 + Math.random() * 1.35;
+        const salvoCount = Math.random() < 0.45 ? 2 : 3;
+        launchStaggeredSalvo(salvoCount);
+        autoSalvoCooldown = 0.5 + Math.random() * 0.2;
       }
     }
 
@@ -1207,6 +1208,18 @@ export function createNewYear2027DroneScene(
     }
   };
 
+  // Pre-warm shaders once so the first burst triggers zero shader compilation stalls
+  try {
+    renderer.compile(scene, camera);
+  } catch {
+    // Graceful skip on restricted software WebGL drivers
+  }
+  if (isSoftwareGl) {
+    renderer.render(scene, camera);
+  } else {
+    composer.render();
+  }
+
   window.addEventListener('resize', resize, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
   lastNow = performance.now();
@@ -1218,12 +1231,18 @@ export function createNewYear2027DroneScene(
     replayChoreography,
     dispose: () => {
       window.cancelAnimationFrame(rafId);
+      scheduledTimers.forEach((id) => window.clearTimeout(id));
+      scheduledTimers.clear();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerUp);
       window.removeEventListener('pointermove', onWindowPointerMove);
       document.removeEventListener('visibilitychange', onVisibility);
       disposables.forEach((d) => d.dispose());
+      bloomPass.dispose();
+      gradePass.dispose();
+      outputPass.dispose();
+      renderPass.dispose();
       renderer.dispose();
     },
   };

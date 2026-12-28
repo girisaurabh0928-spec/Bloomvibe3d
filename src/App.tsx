@@ -22,6 +22,7 @@ import { Bouquet3DViewport } from './components/Bouquet3DViewport';
 import { TemplateCard } from './components/TemplateCard';
 import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
 import { LiveVisitorBadge } from './components/LiveVisitorBadge';
+import { RunningBoyPreloader } from './components/RunningBoyPreloader';
 import {
   MediumRectAdCard,
   MobileBottomAdStrip,
@@ -101,6 +102,7 @@ const FIRST_UNCATCHABLE = TEMPLATES.find((t) => t.kind === 'uncatchable') ?? TEM
 export default function App() {
   const [query, setQuery] = useState('');
   const [activeTheme, setActiveTheme] = useState<'bouquets' | 'newyear2027'>('bouquets');
+  const [showGlobalPreloader, setShowGlobalPreloader] = useState(true);
   const [newYearPresetIdx, setNewYearPresetIdx] = useState(0);
   const [showNewYearFullReveal, setShowNewYearFullReveal] = useState(false);
   const [activeCategory, setActiveCategory] = useState<CategoryId | 'all'>('all');
@@ -208,6 +210,13 @@ export default function App() {
       isReceiverLink: true,
     });
     setReceiverStep(1);
+  }, []);
+
+  useEffect(() => {
+    const prefetchTimer = window.setTimeout(() => {
+      void import('./components/NewYear2027Scene');
+    }, 180);
+    return () => window.clearTimeout(prefetchTimer);
   }, []);
 
   const handleHeroReady = useCallback(() => {
@@ -538,7 +547,7 @@ export default function App() {
         {activeTheme === 'newyear2027' && !showNewYearFullReveal && !giftState?.isNewYearReveal && (
           <Suspense
             fallback={
-              <div className="flex min-h-[62vh] items-center justify-center rounded-3xl border border-white/[0.08] bg-[#050507] text-xs font-medium tracking-[0.22em] text-[#F5D791]/80 uppercase">
+              <div className="flex h-[46dvh] min-h-[250px] items-center justify-center rounded-2xl border border-white/[0.08] bg-[#050507] text-xs font-medium tracking-[0.22em] text-[#F5D791]/80 uppercase min-[769px]:h-auto min-[769px]:min-h-[66vh] min-[769px]:rounded-3xl">
                 Preparing Obsidian Sky…
               </div>
             }
@@ -1036,6 +1045,15 @@ export default function App() {
           codeTemplate || newYearCodePayload || shareTemplate || giftState || showInquiry,
         )}
       />
+
+      {showGlobalPreloader && (
+        <RunningBoyPreloader
+          contained={false}
+          label="DELIVERING YOUR 3D SURPRISE... 🌹"
+          durationMs={1400}
+          onComplete={() => setShowGlobalPreloader(false)}
+        />
+      )}
     </div>
   );
 }

@@ -56,44 +56,22 @@ function enqueueAtOptionsScript(
   );
 }
 
-function useDeferredReady(delayMs = 900): boolean {
+function useDeferredReady(delayMs = 150): boolean {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     let timerId = 0;
-    let idleId = 0;
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
-
-    const markReady = () => {
-      if (!cancelled) setReady(true);
-    };
-
-    const schedule = () => {
-      if (typeof win.requestIdleCallback === 'function') {
-        idleId = win.requestIdleCallback(markReady, { timeout: 1500 });
-      } else {
-        timerId = window.setTimeout(markReady, delayMs);
-      }
-    };
-
-    if (document.readyState === 'complete') {
-      timerId = window.setTimeout(schedule, Math.min(delayMs, 400));
-    } else {
-      window.addEventListener('load', schedule, { once: true });
-      timerId = window.setTimeout(schedule, delayMs + 600);
-    }
+    const rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        if (!cancelled) setReady(true);
+      }, delayMs);
+    });
 
     return () => {
       cancelled = true;
-      window.removeEventListener('load', schedule);
+      window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
-      if (idleId && typeof win.cancelIdleCallback === 'function') {
-        win.cancelIdleCallback(idleId);
-      }
     };
   }, [delayMs]);
 
@@ -107,7 +85,7 @@ function useDeferredReady(delayMs = 900): boolean {
  * ad stays mounted when collapsed or temporarily hidden behind modals.
  */
 export function MobileBottomAdStrip({ hidden = false }: { hidden?: boolean }) {
-  const ready = useDeferredReady(900);
+  const ready = useDeferredReady(150);
   const [collapsed, setCollapsed] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -173,10 +151,19 @@ export function CodeModalMediumRectAd() {
     if (!container) return;
 
     let cancelled = false;
-    enqueueAtOptionsScript(container, MEDIUM_RECT_KEY, 300, 250, () => cancelled);
+    let timerId = 0;
+    const rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        if (!cancelled) {
+          enqueueAtOptionsScript(container, MEDIUM_RECT_KEY, 300, 250, () => cancelled);
+        }
+      }, 150);
+    });
 
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
     };
   }, []);
 
@@ -204,7 +191,7 @@ export { CodeModalMediumRectAd as MediumRectAdCard };
  * New Year 2027 control card. Uses the exact same active Adsterra 320x50 key
  * (`46b693ada14f5ed0400101ff0ce9f9a9`) via the serialized `window.atOptions` queue.
  */
-export function NewYearInlineStripAd() {
+export function NewYearInlineStripAd({ className = 'mt-4' }: { className?: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -212,25 +199,34 @@ export function NewYearInlineStripAd() {
     if (!container) return;
 
     let cancelled = false;
-    enqueueAtOptionsScript(container, MOBILE_STRIP_KEY, 320, 50, () => cancelled);
+    let timerId = 0;
+    const rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        if (!cancelled) {
+          enqueueAtOptionsScript(container, MOBILE_STRIP_KEY, 320, 50, () => cancelled);
+        }
+      }, 150);
+    });
 
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
     };
   }, []);
 
   return (
     <div
       data-testid="newyear-inline-320x50-ad"
-      className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#0b0e18]/85 px-3 py-2.5 text-center"
+      className={`flex flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#0b0e18]/85 px-3 py-2 text-center ${className}`}
     >
-      <span className="mb-1.5 text-[9px] font-medium tracking-[0.18em] text-[#a996a0] uppercase">
+      <span className="mb-1 text-[9px] font-medium tracking-[0.18em] text-[#a996a0] uppercase">
         Advertisement
       </span>
       <div
         ref={containerRef}
         data-testid="newyear-inline-320x50-container"
-        className="flex min-h-[60px] w-full max-w-[340px] items-center justify-center overflow-hidden rounded-lg bg-[#05070e]"
+        className="flex min-h-[54px] w-full max-w-[340px] items-center justify-center overflow-hidden rounded-lg bg-[#05070e]"
       />
     </div>
   );

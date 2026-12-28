@@ -20,6 +20,10 @@ import {
   setFireworksSoundEnabled,
   unlockFireworksAudio,
 } from '../utils/fireworksAudio';
+import {
+  createFireworks2DOverlay,
+  type Fireworks2DController,
+} from '../utils/fireworks2dCanvas';
 import { trackEvent } from '../utils/analytics';
 
 interface NewYear2027SceneProps {
@@ -43,7 +47,10 @@ export function NewYear2027Scene({
   const [copied, setCopied] = useState(false);
   const [soundOn, setSoundOn] = useState(isFireworksSoundEnabled);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlay2dRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<NewYearDroneController | null>(null);
+  const fireworks2dRef = useRef<Fireworks2DController | null>(null);
+  const pointerHeldRef = useRef(false);
 
   useEffect(() => {
     setPresetIdx(initialPresetIndex);
@@ -69,20 +76,48 @@ export function NewYear2027Scene({
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    const overlay2d = overlay2dRef.current;
     if (!canvas) return;
 
-    const controller = createNewYear2027DroneScene(canvas, {
-      onFlareWhistle: () => playFlareWhistle(),
-      onDetonation: () => playGrandDetonation(),
-      onLaunch: () => playFireworkLaunch(),
-      onBoom: (intensity) => playFireworkBoom(intensity),
-      onGrandVolley: () => playGrandVolleyChime(),
+    let disposed = false;
+    let timerId = 0;
+
+    if (overlay2d) {
+      fireworks2dRef.current = createFireworks2DOverlay(overlay2d, {
+        onLaunch: () => playFireworkLaunch(),
+        onBoom: (intensity) => playFireworkBoom(intensity),
+      });
+    }
+
+    const onWinPointerUp = () => {
+      pointerHeldRef.current = false;
+      fireworks2dRef.current?.setPointerHold(false);
+    };
+    window.addEventListener('pointerup', onWinPointerUp, { passive: true });
+    window.addEventListener('pointercancel', onWinPointerUp, { passive: true });
+
+    const rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        if (disposed || !canvas.isConnected) return;
+        const controller = createNewYear2027DroneScene(canvas, {
+          onFlareWhistle: () => playFlareWhistle(),
+          onDetonation: () => playGrandDetonation(),
+          onGrandVolley: () => playGrandVolleyChime(),
+        });
+        controllerRef.current = controller;
+      }, 60);
     });
-    controllerRef.current = controller;
 
     return () => {
+      disposed = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      window.removeEventListener('pointerup', onWinPointerUp);
+      window.removeEventListener('pointercancel', onWinPointerUp);
+      fireworks2dRef.current?.dispose();
+      fireworks2dRef.current = null;
+      controllerRef.current?.dispose();
       controllerRef.current = null;
-      controller.dispose();
     };
   }, []);
 
@@ -98,19 +133,29 @@ export function NewYear2027Scene({
 
   const handleSkyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     unlockFireworksAudio();
+    pointerHeldRef.current = true;
+    fireworks2dRef.current?.triggerClusterAtClient(e.clientX, e.clientY);
+    fireworks2dRef.current?.setPointerHold(true, e.clientX, e.clientY);
     controllerRef.current?.triggerVolleyAtClient(e.clientX, e.clientY);
+  };
+
+  const handleSkyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointerHeldRef.current) return;
+    fireworks2dRef.current?.setPointerHold(true, e.clientX, e.clientY);
   };
 
   const handleSelectPreset = (idx: number) => {
     setPresetIdx(idx);
     onPresetChange?.(idx);
     unlockFireworksAudio();
+    fireworks2dRef.current?.triggerPresetCelebration();
     controllerRef.current?.triggerGrandFinale();
   };
 
   const handleReplayFinale = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     unlockFireworksAudio();
+    fireworks2dRef.current?.replayShow();
     controllerRef.current?.replayChoreography();
   };
 
@@ -164,32 +209,52 @@ export function NewYear2027Scene({
       className={
         fullScreenReveal
           ? 'fixed inset-0 z-[82] flex flex-col bg-[#02040a] pb-[70px]'
-          : 'mx-auto w-full max-w-7xl space-y-4 pb-[70px] pt-2'
+          : 'mx-auto flex w-full max-w-7xl flex-col pb-[78px] pt-1 min-[769px]:pt-2 min-[769px]:pb-[70px]'
       }
     >
       {/* Ultra-Cinematic 3D Waterfront Pyrotechnic & Drone Light Show Stage */}
       <div
         data-testid="newyear-sky-stage"
         onPointerDown={handleSkyPointerDown}
-        className={`relative w-full cursor-crosshair overflow-hidden select-none bg-[#02040a] ${
+        onPointerMove={handleSkyPointerMove}
+        className={`relative order-1 w-full cursor-crosshair overflow-hidden select-none bg-[#02040a] ${
           fullScreenReveal
             ? 'flex-1'
-            : 'min-h-[62vh] rounded-3xl border border-[#FFE599]/18 shadow-[0_32px_90px_rgba(0,0,0,0.9)] sm:min-h-[68vh]'
+            : 'h-[38dvh] min-h-[210px] rounded-2xl border border-[#FFE599]/18 shadow-[0_32px_90px_rgba(0,0,0,0.9)] min-[769px]:h-auto min-[769px]:min-h-[66vh] min-[769px]:rounded-3xl'
         }`}
       >
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          className="absolute inset-0 block h-full w-full"
+          className="absolute inset-0 z-0 block h-full w-full"
+        />
+        <canvas
+          ref={overlay2dRef}
+          data-testid="newyear-fireworks-2d"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[5] block h-full w-full"
         />
 
-        {/* Accessible screen-reader headline matching 3D drone swarm formation */}
-        <h1 data-testid="newyear-headline" className="sr-only">
-          HAPPY NEW YEAR 2027
-        </h1>
+        {/* Crisp gold headline layered cleanly IN FRONT of z-[5] fireworks with dark outer halo & 2.4s zoom pulse */}
+        <div className="pointer-events-none absolute inset-x-0 top-[26%] z-[20] flex flex-col items-center justify-center px-3 text-center min-[769px]:top-[28%]">
+          <h1
+            data-testid="newyear-headline"
+            className="animate-ny-title-pulse flex flex-col items-center leading-none select-none"
+          >
+            <span
+              data-testid="newyear-headline-top"
+              className="ny-subtitle-crisp text-[18px] font-black tracking-[0.22em] uppercase sm:text-[26px] min-[769px]:text-[34px]"
+            >
+              HAPPY NEW YEAR
+            </span>
+            <span className="ny-title-shadow mt-1 text-[46px] font-black tracking-[0.12em] text-[#FFD86B] sm:text-[64px] min-[769px]:text-[84px]">
+              2027
+            </span>
+          </h1>
+        </div>
 
         {/* Top overlay bar (Back button on fullscreen reveal + floating Sound On/Off toggle icon) */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 py-4 sm:px-5">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 py-2 min-[769px]:px-5 min-[769px]:py-4">
           {fullScreenReveal ? (
             <button
               type="button"
@@ -210,7 +275,7 @@ export function NewYear2027Scene({
               data-testid="newyear-replay-pill"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleReplayFinale}
-              className="pointer-events-auto inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#FFE599]/28 bg-[#040812]/66 px-3.5 text-[10px] font-medium tracking-[0.16em] text-[#FFE599] uppercase backdrop-blur-xl transition hover:border-[#FFE599]/60 hover:bg-[#FFE599]/14"
+              className="pointer-events-auto inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-[#FFE599]/28 bg-[#040812]/66 px-2.5 text-[10px] font-medium tracking-[0.14em] text-[#FFE599] uppercase backdrop-blur-xl transition hover:border-[#FFE599]/60 hover:bg-[#FFE599]/14 min-[769px]:min-h-[34px] min-[769px]:px-3.5 min-[769px]:tracking-[0.16em]"
             >
               <Sparkles className="h-3 w-3" />
               <span>Replay Show</span>
@@ -229,7 +294,7 @@ export function NewYear2027Scene({
               aria-label={soundOn ? 'Mute fireworks sound effects' : 'Enable fireworks sound effects'}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleToggleSound}
-              className="pointer-events-auto inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#FFE599]/35 bg-[#040812]/72 px-3 text-[11px] font-medium tracking-wide text-[#FFE599] backdrop-blur-xl transition hover:border-[#FFE599]/70 hover:bg-[#FFE599]/16"
+              className="pointer-events-auto inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-[#FFE599]/35 bg-[#040812]/72 px-2.5 text-[11px] font-medium tracking-wide text-[#FFE599] backdrop-blur-xl transition hover:border-[#FFE599]/70 hover:bg-[#FFE599]/16 min-[769px]:min-h-[34px] min-[769px]:px-3"
             >
               {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 opacity-75" />}
               <span>{soundOn ? 'Sound On' : 'Muted'}</span>
@@ -239,17 +304,17 @@ export function NewYear2027Scene({
 
         {/* Active preset wish & tap hint resting delicately over the lower ocean reflection */}
         <div
-          className={`pointer-events-none absolute inset-x-0 z-10 flex flex-col items-center px-4 text-center ${
-            fullScreenReveal ? 'bottom-[74px]' : 'bottom-4 sm:bottom-5'
+          className={`pointer-events-none absolute inset-x-0 z-[15] flex flex-col items-center px-3 text-center min-[769px]:px-4 ${
+            fullScreenReveal ? 'bottom-[74px]' : 'bottom-2 min-[769px]:bottom-5'
           }`}
         >
           <p
             data-testid="newyear-active-message"
-            className="rounded-full border border-[#FFE599]/24 bg-[#040812]/64 px-4 py-1.5 text-xs font-medium tracking-[0.02em] text-[#FFF6DC] backdrop-blur-md sm:text-sm"
+            className="max-w-full truncate rounded-full border border-[#FFE599]/24 bg-[#040812]/64 px-3 py-1 text-[11px] font-medium tracking-[0.02em] text-[#FFF6DC] backdrop-blur-md min-[769px]:px-4 min-[769px]:py-1.5 min-[769px]:text-sm"
           >
             {activeMessage}
           </p>
-          <p className="mt-2 font-mono-code text-[9.5px] tracking-[0.18em] text-[#dcd2bc]/78 uppercase sm:text-[10px]">
+          <p className="mt-1 font-mono-code text-[8px] tracking-[0.12em] text-[#dcd2bc]/78 uppercase min-[769px]:mt-2 min-[769px]:text-[10px] min-[769px]:tracking-[0.18em]">
             Tap or hold anywhere to fire Finale Volley rockets
           </p>
         </div>
@@ -284,11 +349,52 @@ export function NewYear2027Scene({
         )}
       </div>
 
-      {/* Zero-Typing 1-Click Preset Messages & Gift Box Share Controls */}
+      {/* Glowing Primary Action Row directly below 3D card on mobile (zero black gap) */}
+      {!fullScreenReveal && (
+        <div
+          data-testid="newyear-mobile-primary-actions"
+          className="relative z-20 order-2 mt-2.5 grid grid-cols-2 gap-2.5 opacity-100 min-[769px]:hidden"
+        >
+          <button
+            type="button"
+            data-testid="newyear-mobile-share-btn"
+            onClick={() => void handleShare()}
+            className="btn-glow-gold flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold tracking-[-0.01em] opacity-100 transition-transform active:scale-[0.98]"
+          >
+            <span className="whitespace-nowrap">
+              {copied ? 'Link Copied! ✨' : 'Share Surprise 🚀'}
+            </span>
+          </button>
+
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="newyear-mobile-whatsapp-btn"
+            onClick={() =>
+              trackEvent('bouquet_shared', {
+                template_id: 'newyear2027',
+                template_name: 'New Year 2027',
+                method: 'whatsapp',
+              })
+            }
+            className="btn-glow-whatsapp flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold tracking-[-0.01em] opacity-100 transition-transform active:scale-[0.98]"
+          >
+            <span className="whitespace-nowrap">Send on WhatsApp 💬</span>
+          </a>
+        </div>
+      )}
+
+      {/* 320x50 Adsterra banner immediately 10px below the two glowing buttons on mobile (and below desktop controls) */}
+      {!fullScreenReveal && (
+        <NewYearInlineStripAd className="order-3 mt-[10px] min-[769px]:order-4 min-[769px]:mt-4" />
+      )}
+
+      {/* Remaining New Year controls right below the 320x50 bar on mobile (and right below 3D card on desktop) */}
       {!fullScreenReveal && (
         <div
           data-testid="newyear-share-panel"
-          className="rounded-3xl border border-white/[0.09] bg-[#070b14]/92 p-5 shadow-2xl backdrop-blur-xl sm:p-6"
+          className="order-4 mt-3 rounded-3xl border border-white/[0.09] bg-[#070b14]/92 p-4 shadow-2xl backdrop-blur-xl min-[769px]:order-3 min-[769px]:mt-4 sm:p-6"
         >
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -330,7 +436,7 @@ export function NewYear2027Scene({
             })}
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-2.5 min-[769px]:grid-cols-5">
             <button
               type="button"
               data-testid="newyear-copy-btn"
@@ -345,10 +451,10 @@ export function NewYear2027Scene({
               type="button"
               data-testid="newyear-share-btn"
               onClick={() => void handleShare()}
-              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.06] px-3.5 text-xs font-semibold text-[#F8F5EE] transition hover:bg-white/[0.12]"
+              className="btn-glow-gold hidden min-h-[44px] items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-extrabold opacity-100 transition-transform active:scale-[0.98] min-[769px]:flex"
             >
-              <Share2 className="h-4 w-4 text-[#FFE599]" />
-              <span>Share</span>
+              <Share2 className="h-4 w-4" />
+              <span>Share Surprise 🚀</span>
             </button>
 
             <button
@@ -379,23 +485,21 @@ export function NewYear2027Scene({
                   method: 'whatsapp',
                 })
               }
-              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#25d366]/35 bg-[#25d366]/12 px-3.5 text-xs font-semibold text-[#A7F3C2] transition hover:bg-[#25d366]/20"
+              className="btn-glow-whatsapp hidden min-h-[44px] items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-extrabold opacity-100 transition-transform active:scale-[0.98] min-[769px]:flex"
             >
-              <span>WhatsApp</span>
+              <span>Send on WhatsApp 💬</span>
             </a>
 
             <button
               type="button"
               data-testid="newyear-preview-gift-btn"
               onClick={() => onPreviewGiftBox?.(presetIdx)}
-              className="col-span-2 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFE599]/28 bg-[#FFE599]/[0.07] px-3.5 text-xs font-semibold text-[#FFE599] transition hover:bg-[#FFE599]/[0.14] sm:col-span-1"
+              className="col-span-2 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFE599]/28 bg-[#FFE599]/[0.07] px-3.5 text-xs font-semibold text-[#FFE599] transition hover:bg-[#FFE599]/[0.14] min-[769px]:col-span-1"
             >
               <Eye className="h-4 w-4" />
               <span>Preview Gift Box</span>
             </button>
           </div>
-
-          <NewYearInlineStripAd />
         </div>
       )}
     </section>

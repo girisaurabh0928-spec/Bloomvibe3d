@@ -1,18 +1,11 @@
-type PreloaderApi = {
-  setProgress: (pct: number) => void;
-  complete: () => void;
-};
-
-type PreloaderWindow = Window & {
-  __BV_PRELOADER?: PreloaderApi;
-};
-
-export function setPreloaderProgress(pct: number): void {
-  if (typeof window === 'undefined') return;
-  (window as PreloaderWindow).__BV_PRELOADER?.setProgress(pct);
+/**
+ * Zero-Loader Interactive Curtain replaces the percentage loader.
+ * Exported helpers kept as zero-cost no-ops for existing callers.
+ */
+export function setPreloaderProgress(_pct: number): void {
+  // No-op
 }
 
 export function completePreloader(): void {
-  if (typeof window === 'undefined') return;
-  (window as PreloaderWindow).__BV_PRELOADER?.complete();
+  // No-op
 }

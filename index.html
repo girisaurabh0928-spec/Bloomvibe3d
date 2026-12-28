@@ -34,113 +34,41 @@
       />
     </noscript>
     <style>
-      #bv-preloader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px;text-align:center;background:radial-gradient(ellipse 60% 52% at 50% 46%,rgba(200,29,37,.2) 0%,rgba(90,12,24,.1) 46%,#0d0910 78%),#0d0910;color:#faf3f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;transition:opacity .48s cubic-bezier(.16,1,.3,1);will-change:opacity}
-      #bv-preloader.bv-done{opacity:0;pointer-events:none}
-      #bv-pre-brand{font-size:11px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;color:#e6c786;opacity:.92}
-      #bv-pre-ring-wrap{position:relative;width:168px;height:168px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 24px rgba(200,29,37,.42)) drop-shadow(0 0 10px rgba(230,199,134,.25))}
-      #bv-pre-ring-wrap svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
-      #bv-pre-track{fill:none;stroke:rgba(255,230,210,.1);stroke-width:4}
-      #bv-pre-arc{fill:none;stroke:url(#bvRingGrad);stroke-width:5;stroke-linecap:round;stroke-dasharray:464.96;stroke-dashoffset:460.31;transition:stroke-dashoffset .12s linear}
-      #bv-pre-pct{font-size:38px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;background:linear-gradient(135deg,#fff6dc 0%,#e6c786 48%,#c59b48 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 22px rgba(230,199,134,.22)}
-      #bv-pre-meta{display:flex;flex-direction:column;align-items:center;gap:12px;width:min(280px,78vw)}
-      #bv-pre-label{margin:0;font-size:13px;font-weight:500;letter-spacing:.04em;color:#f3e5e9;opacity:.92}
-      #bv-pre-bar-track{position:relative;width:100%;height:3px;border-radius:9999px;background:rgba(255,225,215,.12);overflow:hidden}
-      #bv-pre-bar-fill{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:9999px;background:linear-gradient(90deg,#c81d25 0%,#f45b84 42%,#e6c786 78%,#fff5d6 100%);box-shadow:0 0 12px rgba(230,199,134,.72),0 0 8px rgba(200,29,37,.6);transform-origin:left center;transform:scaleX(.01);transition:transform .12s linear}
-      @media(prefers-reduced-motion:reduce){#bv-preloader{transition:opacity .18s linear}#bv-pre-arc,#bv-pre-bar-fill{transition:none}}
+      html,body,#root{margin:0;padding:0;min-height:100vh;min-height:100dvh;background-color:#0d0910;color:#faf3f5;font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+      body{overflow-x:hidden;background-image:radial-gradient(ellipse 80% 50% at 15% 0%,rgba(244,91,132,.14),transparent 60%),radial-gradient(ellipse 70% 45% at 85% 12%,rgba(245,214,186,.08),transparent 58%),radial-gradient(ellipse 90% 60% at 50% 100%,rgba(168,52,108,.1),transparent 65%)}
+      header{min-height:48px}
     </style>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-CPHYCREBSH"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
+      function gtag(){window.dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', 'G-CPHYCREBSH');
     </script>
   </head>
   <body class="bg-[#0d0910] text-[#faf3f5] antialiased selection:bg-[#f45b84]/35 selection:text-white">
-    <div id="bv-preloader" role="progressbar" aria-valuemin="1" aria-valuemax="100" aria-valuenow="1" aria-label="Crafting Your 3D Surprise">
-      <span id="bv-pre-brand">BloomVibe3D</span>
-      <div id="bv-pre-ring-wrap">
-        <svg viewBox="0 0 168 168" aria-hidden="true">
-          <defs>
-            <linearGradient id="bvRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#c81d25" />
-              <stop offset="48%" stop-color="#f45b84" />
-              <stop offset="80%" stop-color="#e6c786" />
-              <stop offset="100%" stop-color="#fff5d6" />
-            </linearGradient>
-          </defs>
-          <circle id="bv-pre-track" cx="84" cy="84" r="74" />
-          <circle id="bv-pre-arc" cx="84" cy="84" r="74" />
-        </svg>
-        <span id="bv-pre-pct">1%</span>
-      </div>
-      <div id="bv-pre-meta">
-        <p id="bv-pre-label">Crafting Your 3D Surprise...</p>
-        <div id="bv-pre-bar-track" aria-hidden="true">
-          <div id="bv-pre-bar-fill"></div>
-        </div>
-      </div>
-    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
     <script>
-      (function(){
-        var el=document.getElementById('bv-preloader');
-        var pctEl=document.getElementById('bv-pre-pct');
-        var arcEl=document.getElementById('bv-pre-arc');
-        var barEl=document.getElementById('bv-pre-bar-fill');
-        if(!el||!pctEl||!arcEl||!barEl)return;
-        var CIRC=2*Math.PI*74;
-        var current=1,target=86,finishing=false,done=false,raf=0;
-        function draw(val){
-          var v=Math.max(1,Math.min(100,val));
-          var r=Math.round(v);
-          pctEl.textContent=r+'%';
-          el.setAttribute('aria-valuenow',String(r));
-          arcEl.style.strokeDashoffset=(CIRC*(1-v/100)).toFixed(2);
-          barEl.style.transform='scaleX('+(v/100).toFixed(4)+')';
+      (function () {
+        var loaded = false;
+        function loadDeferredThirdParty() {
+          if (loaded) return;
+          loaded = true;
+          var ga = document.createElement('script');
+          ga.async = true;
+          ga.src = 'https://www.googletagmanager.com/gtag/js?id=G-CPHYCREBSH';
+          document.head.appendChild(ga);
+
+          var sb = document.createElement('script');
+          sb.async = true;
+          sb.setAttribute('data-cfasync', 'false');
+          sb.src = 'https://bicea.org/14/5d24548144f4efb28dcb4254d00968c6';
+          document.body.appendChild(sb);
         }
-        function dismiss(){
-          if(done)return;
-          done=true;
-          cancelAnimationFrame(raf);
-          draw(100);
-          setTimeout(function(){
-            el.classList.add('bv-done');
-            el.setAttribute('aria-hidden','true');
-            setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},520);
-          },130);
-        }
-        function step(){
-          if(done)return;
-          var diff=target-current;
-          var speed=finishing?0.24:0.065;
-          current+=Math.max(finishing?0.9:0.22,diff*speed);
-          if(current>=target)current=target;
-          draw(current);
-          if(finishing&&current>=99.5){dismiss();return;}
-          raf=requestAnimationFrame(step);
-        }
-        window.__BV_PRELOADER={
-          setProgress:function(p){
-            var n=Math.max(1,Math.min(99,Number(p)||1));
-            if(!finishing&&n>target)target=n;
-            if(!finishing&&n>current+8)current=n-6;
-          },
-          complete:function(){
-            if(finishing||done)return;
-            finishing=true;
-            target=100;
-            if(current<82)current=82;
-          }
-        };
-        draw(1);
-        raf=requestAnimationFrame(step);
-        // Safety cap so a blocked WebGL context can never trap the user on the preloader
-        setTimeout(function(){if(!done&&window.__BV_PRELOADER)window.__BV_PRELOADER.complete();},8000);
+        window.requestAnimationFrame(function () {
+          window.setTimeout(loadDeferredThirdParty, 150);
+        });
       })();
     </script>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx" async></script>
-    <script async data-cfasync="false" src="https://bicea.org/14/5d24548144f4efb28dcb4254d00968c6"></script>
   </body>
 </html>
