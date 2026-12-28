@@ -13,6 +13,29 @@ const NATIVE_BANNER_KEY = '711d99badcd4e82623d6774cde896182';
  */
 let atOptionsQueue: Promise<void> = Promise.resolve();
 
+function setupEmptyAdAutoCollapse(container: HTMLElement | null): void {
+  if (!container) return;
+  const timerId = window.setTimeout(() => {
+    if (!container.isConnected) return;
+    const hasContent =
+      container.querySelector('iframe, img, video, embed, object') !== null ||
+      container.children.length > 0 &&
+        Array.from(container.children).some((el) => el.clientHeight > 12);
+    if (!hasContent) {
+      const parentCard = container.closest(
+        '[data-testid="adsterra-bottom-strip"], [data-testid="adsterra-code-rect"], [data-testid="newyear-inline-320x50-ad"], [data-testid="share-modal-native-ad"]',
+      ) as HTMLElement | null;
+      if (parentCard) {
+        parentCard.style.display = 'none';
+      } else {
+        container.style.display = 'none';
+      }
+    }
+  }, 3500);
+  // store or cleanup if needed
+  void timerId;
+}
+
 function enqueueAtOptionsScript(
   container: HTMLElement,
   key: string,
@@ -44,10 +67,13 @@ function enqueueAtOptionsScript(
           if (settled) return;
           settled = true;
           window.clearTimeout(timerId);
+          setupEmptyAdAutoCollapse(container);
           resolve();
         };
 
-        const timerId = window.setTimeout(finish, 2500);
+        const timerId = window.setTimeout(() => {
+          finish();
+        }, 2500);
         invokeScript.onload = finish;
         invokeScript.onerror = finish;
 
@@ -290,6 +316,7 @@ export function ShareModalNativeBannerAd({ isOpen }: { isOpen: boolean }) {
       script.setAttribute('data-bv-ad', NATIVE_BANNER_KEY);
       script.src = `https://bicea.org/21/${NATIVE_BANNER_KEY}`;
       container.appendChild(script);
+      setupEmptyAdAutoCollapse(container);
     }, 150);
 
     return () => {

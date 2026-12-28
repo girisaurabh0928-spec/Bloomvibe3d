@@ -256,18 +256,11 @@ export function GiftExperienceModal({
             mode="interactive"
             unboxing={unboxing}
             onOpen={handleOpenGift}
+            recipientName={recipientName}
           />
         </div>
 
-        <h2
-          id="gift-modal-title"
-          className="font-display text-lg font-normal lowercase tracking-tight text-white/92 sm:text-xl"
-        >
-          {unboxing
-            ? 'opening...'
-            : sealedSubtitle || 'tap anywhere to open'}
-        </h2>
-        <p className="mt-1.5 text-xs lowercase text-[#d4c3cb]/72">
+        <p className="mt-1 text-xs lowercase text-[#d4c3cb]/65">
           tap the box to unwrap
         </p>
       </div>
