@@ -9,6 +9,7 @@ import { Bouquet3DViewport } from './Bouquet3DViewport';
 import { LuxuryGiftBox } from './LuxuryGiftBox';
 import { triggerConfettiCelebration, triggerVibeBurst } from './ParticleBurstOverlay';
 import { AdSlot } from './AdSlot';
+import { trackEvent } from '../utils/analytics';
 
 interface GiftExperienceModalProps {
   template: BloomTemplate;
@@ -16,6 +17,8 @@ interface GiftExperienceModalProps {
   isYesLocked: boolean;
   skipSeal?: boolean;
   isReceiverLink?: boolean;
+  sealedSubtitle?: string;
+  onUnboxOverride?: () => void;
   onClose: () => void;
   onSendBack: (template: BloomTemplate) => void;
   onVibe: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -28,6 +31,8 @@ export function GiftExperienceModal({
   isYesLocked,
   skipSeal = false,
   isReceiverLink = false,
+  sealedSubtitle,
+  onUnboxOverride,
   onClose,
   onSendBack,
   onVibe,
@@ -148,10 +153,19 @@ export function GiftExperienceModal({
       triggerVibeBurst(cx, cy, 42, true);
       triggerVibeBurst(window.innerWidth / 2, window.innerHeight * 0.45, 28, true);
       triggerConfettiCelebration();
+      trackEvent('gift_unboxed', {
+        template_id: onUnboxOverride ? 'newyear2027' : template.id,
+        template_name: onUnboxOverride ? 'New Year 2027' : template.name,
+        is_receiver_link: isReceiverLink,
+      });
+      if (onUnboxOverride) {
+        onUnboxOverride();
+        return;
+      }
       setStage('bloom');
       setUnboxing(false);
     },
-    [stage, unboxing],
+    [stage, unboxing, template.id, template.name, isReceiverLink, onUnboxOverride],
   );
 
   const handleReplay = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -226,7 +240,9 @@ export function GiftExperienceModal({
           id="gift-modal-title"
           className="font-display text-lg font-semibold tracking-tight text-white/95 sm:text-xl"
         >
-          {unboxing ? 'Unwrapping Your 3D Bouquet… ✨' : 'Tap anywhere to unwrap your glowing 3D bouquet'}
+          {unboxing
+            ? 'Unwrapping Your Surprise… ✨'
+            : sealedSubtitle || 'Tap anywhere to unwrap your glowing 3D bouquet'}
         </h2>
         <p className="mt-1.5 text-xs text-[#d4c3cb]/80">
           Tap the button, ribbon, lid, or anywhere on screen

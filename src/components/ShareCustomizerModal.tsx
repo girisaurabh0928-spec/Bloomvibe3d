@@ -12,6 +12,7 @@ import {
 } from '../utils/shareLink';
 import { LuxuryGiftBox } from './LuxuryGiftBox';
 import { ShareModalNativeBannerAd } from './AdsterraUnits';
+import { trackEvent } from '../utils/analytics';
 
 export interface PreviewGiftCustom {
   question?: string;
@@ -74,7 +75,7 @@ export function ShareCustomizerModal({
     onStepChange?.(3);
   };
 
-  const handleCopyLink = async (e: React.MouseEvent<HTMLButtonElement>) => {
+  const copySharePayload = async (e: React.MouseEvent<HTMLButtonElement>) => {
     onVibe(e);
     onStepChange?.(5);
     const htmlPayload = buildRichShareHtml(shareUrl);
@@ -111,11 +112,23 @@ export function ShareCustomizerModal({
     window.setTimeout(() => setCopied(false), 2200);
   };
 
+  const handleCopyLink = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    trackEvent('bouquet_shared', {
+      template_id: template.id,
+      template_name: template.name,
+      method: 'copy',
+    });
+    await copySharePayload(e);
+  };
+
   const handleNativeShare = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    onVibe(e);
-    onStepChange?.(5);
+    trackEvent('bouquet_shared', {
+      template_id: template.id,
+      template_name: template.name,
+      method: 'share',
+    });
     // Always copy the exact formatted message + ?gift=1 URL first so clipboard is ready immediately
-    await handleCopyLink(e);
+    await copySharePayload(e);
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
@@ -271,6 +284,13 @@ export function ShareCustomizerModal({
                     target="_blank"
                     rel="noopener noreferrer"
                     data-testid="share-whatsapp-btn"
+                    onClick={() =>
+                      trackEvent('bouquet_shared', {
+                        template_id: template.id,
+                        template_name: template.name,
+                        method: 'whatsapp',
+                      })
+                    }
                     className="btn-vibe flex min-h-[42px] items-center justify-center gap-1 rounded-xl border border-[#25d366]/35 bg-[#25d366]/14 px-2.5 py-2 text-xs font-semibold text-[#9ff4be] hover:bg-[#25d366]/24"
                   >
                     <span>WhatsApp</span>

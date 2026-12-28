@@ -129,7 +129,7 @@ export function MobileBottomAdStrip({ hidden = false }: { hidden?: boolean }) {
   return (
     <div
       data-testid="adsterra-bottom-strip"
-      className={`fixed inset-x-0 bottom-0 z-30 flex-col items-center pointer-events-none ${
+      className={`fixed inset-x-0 bottom-0 z-[9999] flex-col items-center pointer-events-none ${
         hidden ? 'hidden' : 'flex'
       }`}
     >
@@ -198,6 +198,43 @@ export function CodeModalMediumRectAd() {
 }
 
 export { CodeModalMediumRectAd as MediumRectAdCard };
+
+/**
+ * Inline 320x50 Banner rendered directly below the 5 action buttons inside the
+ * New Year 2027 control card. Uses the exact same active Adsterra 320x50 key
+ * (`46b693ada14f5ed0400101ff0ce9f9a9`) via the serialized `window.atOptions` queue.
+ */
+export function NewYearInlineStripAd() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    enqueueAtOptionsScript(container, MOBILE_STRIP_KEY, 320, 50, () => cancelled);
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div
+      data-testid="newyear-inline-320x50-ad"
+      className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#0b0e18]/85 px-3 py-2.5 text-center"
+    >
+      <span className="mb-1.5 text-[9px] font-medium tracking-[0.18em] text-[#a996a0] uppercase">
+        Advertisement
+      </span>
+      <div
+        ref={containerRef}
+        data-testid="newyear-inline-320x50-container"
+        className="flex min-h-[60px] w-full max-w-[340px] items-center justify-center overflow-hidden rounded-lg bg-[#05070e]"
+      />
+    </div>
+  );
+}
 
 /**
  * Dynamic Native Banner rendered inside the "Share" modal right below the

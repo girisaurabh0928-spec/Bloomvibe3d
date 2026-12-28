@@ -12,6 +12,12 @@ import type { BloomTemplate, CategoryId, SharePayload } from './types';
 import { parseShareParams } from './utils/shareLink';
 import { isSoundEnabled, playChime, setSoundEnabled, unlockAudio } from './utils/audio';
 import { completePreloader, setPreloaderProgress } from './utils/preloader';
+import { trackEvent } from './utils/analytics';
+import {
+  generateNewYearEmbedHtml,
+  generateNewYearShareCode,
+} from './utils/newYearCodeGenerator';
+import { NEW_YEAR_PRESETS, parseNewYearPresetIndex } from './data/newYear2027';
 import { Bouquet3DViewport } from './components/Bouquet3DViewport';
 import { TemplateCard } from './components/TemplateCard';
 import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
@@ -60,6 +66,9 @@ if (
 const InquiryModal = lazy(() =>
   import('./components/InquiryModal').then((m) => ({ default: m.InquiryModal })),
 );
+const NewYear2027Scene = lazy(() =>
+  import('./components/NewYear2027Scene').then((m) => ({ default: m.NewYear2027Scene })),
+);
 
 const MAX_MOUNTED_CARDS = 6;
 const CARD_ROW_STRIDE_PX = 442;
@@ -91,9 +100,16 @@ const FIRST_UNCATCHABLE = TEMPLATES.find((t) => t.kind === 'uncatchable') ?? TEM
 
 export default function App() {
   const [query, setQuery] = useState('');
+  const [activeTheme, setActiveTheme] = useState<'bouquets' | 'newyear2027'>('bouquets');
+  const [newYearPresetIdx, setNewYearPresetIdx] = useState(0);
+  const [showNewYearFullReveal, setShowNewYearFullReveal] = useState(false);
   const [activeCategory, setActiveCategory] = useState<CategoryId | 'all'>('all');
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [codeTemplate, setCodeTemplate] = useState<BloomTemplate | null>(null);
+  const [newYearCodePayload, setNewYearCodePayload] = useState<{
+    shareUrl: string;
+    message: string;
+  } | null>(null);
   const [shareTemplate, setShareTemplate] = useState<BloomTemplate | null>(null);
   const [giftState, setGiftState] = useState<{
     template: BloomTemplate;
@@ -101,6 +117,7 @@ export default function App() {
     locked: boolean;
     skipSeal?: boolean;
     isReceiverLink?: boolean;
+    isNewYearReveal?: boolean;
   } | null>(null);
   const [showInquiry, setShowInquiry] = useState(false);
   const [senderStep, setSenderStep] = useState(1);
@@ -114,7 +131,9 @@ export default function App() {
   const virtualGridRef = useRef<HTMLDivElement | null>(null);
 
   const heroTemplate = TEMPLATES[0];
-  const anyModalOpen = Boolean(codeTemplate || shareTemplate || giftState || showInquiry);
+  const anyModalOpen = Boolean(
+    codeTemplate || shareTemplate || giftState || showInquiry || showNewYearFullReveal,
+  );
 
   // Signal shared background 3D grid canvas to auto-pause while any modal is open
   useEffect(() => {
@@ -139,11 +158,32 @@ export default function App() {
     };
   }, []);
 
-  // Zero-backend deep-link detection (?t=...&to=...&msg=...&from=...&q=...&y=...&n=...)
+  // Zero-backend deep-link detection (?theme=newyear2027 OR ?t=...&gift=1...)
   useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('theme') === 'newyear2027') {
+      const presetIdx = parseNewYearPresetIndex(urlParams.get('ny'));
+      setActiveTheme('newyear2027');
+      setNewYearPresetIdx(presetIdx);
+      setGiftState({
+        template: TEMPLATES[0],
+        payload: {
+          templateId: TEMPLATES[0].id,
+          toName: '',
+          message: NEW_YEAR_PRESETS[presetIdx],
+          fromName: '',
+        },
+        locked: false,
+        skipSeal: false,
+        isReceiverLink: true,
+        isNewYearReveal: true,
+      });
+      completePreloader();
+      return;
+    }
+
     const parsed = parseShareParams(window.location.search);
     if (!parsed) return;
-    const urlParams = new URLSearchParams(window.location.search);
     const customQ = urlParams.get('q')?.trim();
     const customY = urlParams.get('y')?.trim();
     const customN = urlParams.get('n')?.trim();
@@ -302,6 +342,10 @@ export default function App() {
   const handleOpenCode = useCallback(
     (template: BloomTemplate, e: React.MouseEvent<HTMLButtonElement>) => {
       triggerVibe(e, 0.94);
+      trackEvent('code_viewed', {
+        template_id: template.id,
+        template_name: template.name,
+      });
       setCodeTemplate(template);
     },
     [triggerVibe],
@@ -443,11 +487,94 @@ export default function App() {
       </header>
 
       <main id="top" className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
+        {/* Ultra-Luxury Minimalist Top Switcher Pill (Apple / Stripe inspired) */}
+        <div className="flex justify-center pb-1.5 pt-2.5 sm:pt-3">
+          <div
+            role="tablist"
+            aria-label="Experience theme switcher"
+            data-testid="theme-switcher-pill"
+            className="inline-flex items-center gap-1 rounded-full border border-white/[0.11] bg-[#0a090e]/88 p-1 shadow-[0_10px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTheme === 'bouquets'}
+              data-testid="switch-bouquets-pill"
+              onClick={(e) => {
+                triggerVibe(e, 1.0);
+                setActiveTheme('bouquets');
+                setShowNewYearFullReveal(false);
+              }}
+              className={`min-h-[34px] whitespace-nowrap rounded-full px-3.5 text-xs font-medium tracking-[-0.01em] transition-all sm:px-4 sm:text-[13px] ${
+                activeTheme === 'bouquets'
+                  ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                  : 'text-[#a89ea6] hover:text-white'
+              }`}
+            >
+              3D Rose Bouquets <span aria-hidden="true">🌹</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTheme === 'newyear2027'}
+              data-testid="switch-newyear-pill"
+              onClick={(e) => {
+                triggerVibe(e, 1.08);
+                setActiveTheme('newyear2027');
+                setShowNewYearFullReveal(false);
+              }}
+              className={`min-h-[34px] whitespace-nowrap rounded-full px-3.5 text-xs font-medium tracking-[-0.01em] transition-all sm:px-4 sm:text-[13px] ${
+                activeTheme === 'newyear2027'
+                  ? 'bg-[linear-gradient(135deg,rgba(245,215,145,0.24)_0%,rgba(201,159,74,0.16)_100%)] text-[#FFF5DC] ring-1 ring-[#F5D791]/45 shadow-[0_0_18px_rgba(245,215,145,0.18)]'
+                  : 'text-[#d9c9a4]/85 hover:text-[#FFF5DC]'
+              }`}
+            >
+              New Year 2027 <span aria-hidden="true">🎆</span>
+            </button>
+          </div>
+        </div>
+
+        {activeTheme === 'newyear2027' && !showNewYearFullReveal && !giftState?.isNewYearReveal && (
+          <Suspense
+            fallback={
+              <div className="flex min-h-[62vh] items-center justify-center rounded-3xl border border-white/[0.08] bg-[#050507] text-xs font-medium tracking-[0.22em] text-[#F5D791]/80 uppercase">
+                Preparing Obsidian Sky…
+              </div>
+            }
+          >
+            <NewYear2027Scene
+              initialPresetIndex={newYearPresetIdx}
+              onPresetChange={setNewYearPresetIdx}
+              onOpenCodeModal={(shareUrl, message) =>
+                setNewYearCodePayload({ shareUrl, message })
+              }
+              onPreviewGiftBox={(idx) => {
+                setNewYearPresetIdx(idx);
+                setGiftState({
+                  template: heroTemplate,
+                  payload: {
+                    templateId: heroTemplate.id,
+                    toName: '',
+                    message: NEW_YEAR_PRESETS[idx],
+                    fromName: '',
+                  },
+                  locked: false,
+                  skipSeal: false,
+                  isReceiverLink: false,
+                  isNewYearReveal: true,
+                });
+              }}
+            />
+          </Suspense>
+        )}
+
+        <div className={activeTheme === 'newyear2027' ? 'hidden' : 'contents'}>
         {/* Ultra-Slim 2-Button Bar */}
         <section
           id="studio-preview"
           data-testid="hero-showcase-section"
-          className="flex flex-col gap-2 pb-2 pt-2.5 sm:gap-2.5 sm:pt-3"
+          className="flex flex-col gap-2 pb-2 pt-1.5 sm:gap-2.5 sm:pt-2"
         >
           <div className="grid w-full grid-cols-2 gap-2 sm:mx-auto sm:flex sm:w-auto sm:items-center sm:justify-center sm:gap-3">
             <button
@@ -787,6 +914,7 @@ export default function App() {
             </div>
           </div>
         </section>
+        </div>
       </main>
 
       {/* Footer with Global Client DFY CTA */}
@@ -826,6 +954,21 @@ export default function App() {
           />
         )}
 
+        {!codeTemplate && newYearCodePayload && (
+          <CodeModal
+            template={heroTemplate}
+            headerLabel="2027 · Grand Finale Waterfront Show"
+            modalTitle="Happy New Year 2027 — Embed & Share Code"
+            tabLabels={['HTML Embed', 'Shareable URL']}
+            customSnippets={[
+              generateNewYearEmbedHtml(newYearCodePayload.shareUrl, newYearCodePayload.message),
+              generateNewYearShareCode(newYearCodePayload.shareUrl, newYearCodePayload.message),
+            ]}
+            onClose={() => setNewYearCodePayload(null)}
+            onVibe={(e) => triggerVibe(e, 1.02)}
+          />
+        )}
+
         {shareTemplate && (
           <ShareCustomizerModal
             template={shareTemplate}
@@ -844,6 +987,20 @@ export default function App() {
             isYesLocked={giftState.locked}
             skipSeal={giftState.skipSeal}
             isReceiverLink={giftState.isReceiverLink}
+            sealedSubtitle={
+              giftState.isNewYearReveal
+                ? 'Tap anywhere to unwrap your New Year 2027 surprise ✨'
+                : undefined
+            }
+            onUnboxOverride={
+              giftState.isNewYearReveal
+                ? () => {
+                    setGiftState(null);
+                    setActiveTheme('newyear2027');
+                    setShowNewYearFullReveal(true);
+                  }
+                : undefined
+            }
             onClose={handleCloseGift}
             onSendBack={(tpl) => {
               setGiftState(null);
@@ -855,6 +1012,17 @@ export default function App() {
           />
         )}
 
+        {showNewYearFullReveal && (
+          <NewYear2027Scene
+            initialPresetIndex={newYearPresetIdx}
+            onPresetChange={setNewYearPresetIdx}
+            fullScreenReveal
+            onBackToBouquets={() => {
+              setShowNewYearFullReveal(false);
+            }}
+          />
+        )}
+
         {showInquiry && (
           <InquiryModal
             onClose={() => setShowInquiry(false)}
@@ -863,7 +1031,11 @@ export default function App() {
         )}
       </Suspense>
 
-      <MobileBottomAdStrip hidden={anyModalOpen} />
+      <MobileBottomAdStrip
+        hidden={Boolean(
+          codeTemplate || newYearCodePayload || shareTemplate || giftState || showInquiry,
+        )}
+      />
     </div>
   );
 }

@@ -1,0 +1,31 @@
+import { buildNewYearShareMessage } from '../data/newYear2027';
+
+export function generateNewYearEmbedHtml(shareUrl: string, message: string): string {
+  const safeMsg = message.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<!-- BloomVibe3D — Happy New Year 2027 3D Waterfront Show -->
+<div style="max-width:920px;margin:0 auto;border-radius:20px;overflow:hidden;background:#04050a;border:1px solid rgba(255,212,102,0.28);box-shadow:0 24px 64px rgba(0,0,0,0.65);">
+  <iframe
+    src="${shareUrl}"
+    title="Happy New Year 2027 — 3D Waterfront Fireworks"
+    width="100%"
+    height="540"
+    style="display:block;border:0;background:#04050a;"
+    allow="autoplay; fullscreen"
+    loading="lazy"
+  ></iframe>
+  <div style="padding:14px 18px;text-align:center;color:#fff6dc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;">
+    ${safeMsg}
+  </div>
+</div>`;
+}
+
+export function generateNewYearShareCode(shareUrl: string, message: string): string {
+  const formatted = buildNewYearShareMessage(shareUrl, message);
+  return `// Shareable New Year 2027 Gift Box Link
+const NEW_YEAR_2027_URL = "${shareUrl}";
+
+// Ready-to-send WhatsApp / DM message
+const SHARE_MESSAGE = \`
+${formatted}
+\`;`;
+}

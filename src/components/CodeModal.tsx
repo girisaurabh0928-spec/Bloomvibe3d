@@ -9,6 +9,10 @@ interface CodeModalProps {
   template: BloomTemplate;
   onClose: (event?: React.MouseEvent<HTMLButtonElement>) => void;
   onVibe: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  headerLabel?: string;
+  modalTitle?: string;
+  tabLabels?: [string, string];
+  customSnippets?: [string, string];
 }
 
 /**
@@ -53,28 +57,54 @@ function renderHighlightedLine(line: string, lang: 'html' | 'python', lineIdx: n
   );
 }
 
-export function CodeModal({ template, onClose, onVibe }: CodeModalProps) {
+export function CodeModal({
+  template,
+  onClose,
+  onVibe,
+  headerLabel,
+  modalTitle,
+  tabLabels,
+  customSnippets,
+}: CodeModalProps) {
   const [tab, setTab] = useState<'html' | 'python'>('html');
   const [copied, setCopied] = useState(false);
 
-  const code = useMemo(
-    () => (tab === 'html' ? generateHtmlCode(template) : generatePythonCode(template)),
-    [template, tab],
-  );
+  const code = useMemo(() => {
+    if (customSnippets) {
+      return tab === 'html' ? customSnippets[0] : customSnippets[1];
+    }
+    return tab === 'html' ? generateHtmlCode(template) : generatePythonCode(template);
+  }, [template, tab, customSnippets]);
 
   const lines = useMemo(() => code.split('\n'), [code]);
 
   const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {
     onVibe(e);
+    let copiedOk = false;
     try {
-      await navigator.clipboard.writeText(code);
+      await Promise.race([
+        navigator.clipboard.writeText(code).then(() => {
+          copiedOk = true;
+        }),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
+      ]);
     } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = code;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
+      copiedOk = false;
+    }
+    if (!copiedOk) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = code;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        // Ignore clipboard restriction
+      }
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
@@ -82,7 +112,8 @@ export function CodeModal({ template, onClose, onVibe }: CodeModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#07040a]/82 p-3 backdrop-blur-md sm:p-5"
+      data-testid="shared-code-modal"
+      className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#07040a]/82 p-3 backdrop-blur-md sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="code-modal-title"
@@ -91,12 +122,14 @@ export function CodeModal({ template, onClose, onVibe }: CodeModalProps) {
         {/* Editor top bar */}
         <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#1a1a26] px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <p className="font-mono-code text-[11px] text-[#f5d6ba]">#{formatTemplateNumber(template.id)}</p>
+            <p className="font-mono-code text-[11px] text-[#f5d6ba]">
+              {headerLabel ?? `#${formatTemplateNumber(template.id)}`}
+            </p>
             <h2
               id="code-modal-title"
               className="truncate text-sm font-semibold text-[#faf3f5] sm:text-base"
             >
-              {template.name}
+              {modalTitle ?? template.name}
             </h2>
           </div>
 
@@ -128,7 +161,7 @@ export function CodeModal({ template, onClose, onVibe }: CodeModalProps) {
                   : 'text-[#a89aa4] hover:bg-white/5 hover:text-white'
               }`}
             >
-              HTML / CSS / JS
+              {tabLabels?.[0] ?? 'HTML / CSS / JS'}
             </button>
             <button
               type="button"
@@ -142,7 +175,7 @@ export function CodeModal({ template, onClose, onVibe }: CodeModalProps) {
                   : 'text-[#a89aa4] hover:bg-white/5 hover:text-white'
               }`}
             >
-              Python Turtle
+              {tabLabels?.[1] ?? 'Python Turtle'}
             </button>
           </div>
 
@@ -158,7 +191,11 @@ export function CodeModal({ template, onClose, onVibe }: CodeModalProps) {
 
         {/* Scrollable code viewport + 300x250 Medium Rectangle ad right below */}
         <div className="flex-1 overflow-y-auto">
-          <div className="max-h-[52dvh] overflow-auto bg-[#0f0f17] p-4 font-mono-code text-[12px] leading-relaxed text-[#e8e3ec] sm:p-5 sm:text-[13px]">
+          <div
+            className={`${
+              customSnippets ? 'max-h-[38dvh]' : 'max-h-[52dvh]'
+            } overflow-auto bg-[#0f0f17] p-4 font-mono-code text-[12px] leading-relaxed text-[#e8e3ec] sm:p-5 sm:text-[13px]`}
+          >
             <pre className="m-0">
               <code>
                 {lines.map((line, idx) => (
