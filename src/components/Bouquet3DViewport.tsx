@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, RotateCcw, Sparkles, Compass } from 'lucide-react';
 import type { BloomTemplate } from '../types';
-import { formatTemplateNumber } from '../data/templates';
 import type { BouquetSceneController } from '../three/bouquetScene';
 import type { VesselStyle } from '../three/botanicalGeometry';
+import { getMagicalOriginConfig, getTemplateOriginIndex } from '../three/magicalOrigins';
 
 interface Bouquet3DViewportProps {
   template: BloomTemplate;
@@ -51,6 +51,7 @@ export function Bouquet3DViewport({
   onReadyRef.current = onFirstFrameReady;
 
   const [webglFailed, setWebglFailed] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
   const [inView, setInView] = useState(true);
   const isPausedNow = paused || !inView;
   const isPausedRef = useRef(isPausedNow);
@@ -82,6 +83,7 @@ export function Bouquet3DViewport({
     const mount = mountRef.current;
     if (!mount) return;
     setWebglFailed(false);
+    setSceneReady(false);
 
     let cancelled = false;
     let rafId = 0;
@@ -105,6 +107,7 @@ export function Bouquet3DViewport({
                 onPhaseRef.current?.(p);
               },
               onFirstFrameReady: () => {
+                setSceneReady(true);
                 onReadyRef.current?.();
               },
               onContextLost: () => {
@@ -177,6 +180,10 @@ export function Bouquet3DViewport({
     controllerRef.current?.resetCamera();
   };
 
+  const originIndex = getTemplateOriginIndex(template.id);
+  const originConfig = getMagicalOriginConfig(originIndex);
+  const isDarkOrigin = originConfig.theme === 'dark';
+
   const dedicationText = toName?.trim()
     ? `I Love You So Much, ${toName.trim()} ❤️`
     : template.headline;
@@ -185,10 +192,12 @@ export function Bouquet3DViewport({
     <div
       ref={rootRef}
       data-testid="bouquet-3d-viewport"
+      data-origin-index={originIndex}
+      data-origin-slug={originConfig.slug}
       data-bloom-phase={phase}
       data-paused={String(paused || !inView)}
-      style={glowStyle}
-      className={`contain-layout-paint card-3d-aura relative w-full overflow-hidden rounded-[20px] border border-[#E7E5E4] ${className}`}
+      style={{ backgroundImage: originConfig.backdropCss, ...glowStyle }}
+      className={`contain-layout-paint relative w-full overflow-hidden rounded-[22px] border border-[rgba(28,25,23,0.08)] ${className}`}
     >
       {/* Dedicated isolated WebGL canvas container (zero sibling backdrop-filter over canvas) */}
       {webglFailed ? (
@@ -211,54 +220,117 @@ export function Bouquet3DViewport({
         />
       )}
 
-      {/* Frosted white/stone top-left minimal spec label */}
-      <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-[#E7E5E4]/90 bg-white/85 px-2.5 py-1 text-[10px] font-medium text-[#57534E] backdrop-blur-md">
-        <span className="font-mono-code text-[#1C1917]">#{formatTemplateNumber(template.id)}</span>
-        <span className="mx-1.5 opacity-40">·</span>
-        <span>drag 360°</span>
-      </div>
+      {/* Lightweight instant visual placeholder while WebGL mounts asynchronously */}
+      {!webglFailed && !sceneReady && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center transition-opacity duration-200"
+        >
+          <div className="flex flex-col items-center gap-2.5">
+            <span
+              className="h-14 w-14 rounded-full opacity-55"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(244,114,182,0.55) 0%, rgba(212,175,55,0.22) 48%, transparent 74%)',
+              }}
+            />
+            <span className="font-editorial-italic text-sm tracking-[-0.01em] text-[#F5EFE6]/65">
+              {template.name}
+            </span>
+          </div>
+        </div>
+      )}
 
-      {/* Subtle frosted recipient badge over the warm studio scene */}
+      {/* Whisper-quiet one-tap Replay button at top-right */}
+      {!webglFailed && (
+        <button
+          type="button"
+          data-testid="bouquet-replay-origin-btn"
+          onClick={handleReplay}
+          title={`Replay ${originConfig.name}`}
+          aria-label={`Replay ${originConfig.name} animation`}
+          className={`absolute right-3.5 top-3.5 z-20 inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium tracking-[0.01em] transition-all duration-200 active:scale-95 ${
+            isDarkOrigin
+              ? 'border-white/15 bg-[#070709]/80 text-[#F5EFE6] hover:border-white/30 hover:bg-[#070709]/95'
+              : 'border-[rgba(28,25,23,0.12)] bg-white/90 text-[#1C1917] hover:bg-white'
+          }`}
+        >
+          <RotateCcw className="h-3 w-3" />
+          <span>Replay</span>
+        </button>
+      )}
+
+      {/* Editorial recipient badge */}
       {craftedForName && (
-        <div className="pointer-events-none absolute inset-x-3 top-11 z-20 flex justify-center sm:top-3">
+        <div className="pointer-events-none absolute inset-x-4 top-3.5 z-20 flex justify-start sm:justify-center">
           <p
             data-testid="crafted-for-badge"
-            className="max-w-full truncate rounded-full border border-[#E7E5E4]/90 bg-white/85 px-3.5 py-1 text-xs font-medium tracking-[0.01em] text-[#1C1917] lowercase backdrop-blur-md sm:px-4 sm:py-1.5 sm:text-sm"
+            className={`font-editorial-italic max-w-[72%] truncate rounded-full border px-4 py-1 text-[15px] leading-snug tracking-[-0.02em] sm:text-base ${
+              isDarkOrigin
+                ? 'border-white/15 bg-[#070709]/78 text-[#FAF7F2]'
+                : 'border-[rgba(28,25,23,0.1)] bg-white/90 text-[#1C1917]'
+            }`}
           >
-            crafted for {craftedForName}
+            Curated for {craftedForName}
           </p>
         </div>
       )}
 
       {/* Dedication caption placed cleanly at bottom without obstructing center blooms */}
       {showDedication && !showControls && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#F6EFE8]/95 via-[#F6EFE8]/68 to-transparent px-4 pb-4 pt-12 text-center">
-          <p className="font-editorial-italic text-xl font-normal text-[#1C1917] sm:text-2xl">
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-0 px-4 pb-4 pt-12 text-center ${
+            isDarkOrigin
+              ? 'bg-gradient-to-t from-black/75 via-black/40 to-transparent'
+              : 'bg-gradient-to-t from-[#F6EFE8]/95 via-[#F6EFE8]/68 to-transparent'
+          }`}
+        >
+          <p
+            className={`font-editorial-italic text-xl font-normal sm:text-2xl ${
+              isDarkOrigin ? 'text-[#FFF9F0]' : 'text-[#1C1917]'
+            }`}
+          >
             {dedicationText}
           </p>
           {message && (
-            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#57534E] sm:text-sm">
+            <p
+              className={`mx-auto mt-1 max-w-md text-xs leading-relaxed sm:text-sm ${
+                isDarkOrigin ? 'text-white/80' : 'text-[#57534E]'
+              }`}
+            >
               {message}
             </p>
           )}
           {fromName && (
-            <p className="mt-1 text-xs font-medium text-[#BE123C]">
+            <p
+              className={`mt-1 text-xs font-medium ${
+                isDarkOrigin ? 'text-[#F6D58E]' : 'text-[#BE123C]'
+              }`}
+            >
               With love, {fromName}
             </p>
           )}
         </div>
       )}
 
-      {/* Collapsible Bottom Control Dock — frosted white/stone styling over warm ivory studio */}
+      {/* Collapsible Bottom Control Dock — solid translucent matte styling over obsidian showcase (zero backdrop-blur over WebGL) */}
       {showControls && !webglFailed && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center px-3">
+        <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-20 flex flex-col items-center px-3">
           {showDedication && (
-            <div className="mb-2 rounded-full bg-white/65 px-3 py-0.5 text-center backdrop-blur-sm">
-              <p className="font-editorial-italic text-lg font-normal text-[#1C1917] sm:text-xl">
+            <div
+              className={`mb-2 rounded-full px-3.5 py-0.5 text-center ${
+                isDarkOrigin ? 'bg-[#070709]/80 text-[#FAF7F2]' : 'bg-white/90 text-[#1C1917]'
+              }`}
+            >
+              <p className="font-editorial-italic text-lg font-normal tracking-[-0.02em] sm:text-xl">
                 {dedicationText}
               </p>
               {fromName && (
-                <p className="text-[11px] font-medium text-[#BE123C]">
+                <p
+                  className={`text-[11px] font-medium ${
+                    isDarkOrigin ? 'text-[#E8CFA0]' : 'text-[#BE123C]'
+                  }`}
+                >
                   With love, {fromName}
                 </p>
               )}
@@ -269,7 +341,11 @@ export function Bouquet3DViewport({
             type="button"
             onClick={() => setDockOpen((o) => !o)}
             aria-expanded={dockOpen}
-            className="pointer-events-auto mb-1 flex items-center gap-1 rounded-full border border-[#E7E5E4]/90 bg-white/85 px-3 py-1 text-[11px] font-medium text-[#1C1917] backdrop-blur-md transition hover:bg-white"
+            className={`pointer-events-auto mb-1.5 flex items-center gap-1 rounded-full border px-3.5 py-1 text-[11px] font-medium tracking-[0.01em] transition-all duration-200 ${
+              isDarkOrigin
+                ? 'border-white/15 bg-[#070709]/82 text-[#FAF7F2]/90 hover:border-white/30 hover:bg-[#070709]/95'
+                : 'border-[rgba(28,25,23,0.12)] bg-white/92 text-[#1C1917] hover:bg-white'
+            }`}
           >
             {dockOpen ? (
               <>
@@ -285,24 +361,44 @@ export function Bouquet3DViewport({
           </button>
 
           {dockOpen && (
-            <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#E7E5E4] bg-white/92 px-2.5 py-2 backdrop-blur-md">
+            <div
+              className={`pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-full border px-3 py-2 ${
+                isDarkOrigin
+                  ? 'border-white/15 bg-[#070709]/92 text-[#FAF7F2]'
+                  : 'border-[rgba(28,25,23,0.1)] bg-white/95 text-[#1C1917]'
+              }`}
+            >
               <button
                 type="button"
                 onClick={handleReplay}
-                className="flex min-h-[32px] items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1 text-[11px] font-medium text-[#FFFFFF] transition hover:bg-[#292524] whitespace-nowrap"
+                className={`flex min-h-[32px] items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200 whitespace-nowrap ${
+                  isDarkOrigin
+                    ? 'bg-[#FAF7F2] text-[#1C1917] hover:bg-white'
+                    : 'bg-[#1C1917] text-[#FAF7F2] hover:bg-[#292524]'
+                }`}
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Replay</span>
               </button>
 
-              <div className="flex items-center rounded-full border border-[#E7E5E4] bg-[#F5F5F4] p-0.5">
+              <div
+                className={`flex items-center rounded-full border p-0.5 ${
+                  isDarkOrigin
+                    ? 'border-white/15 bg-white/10'
+                    : 'border-[rgba(28,25,23,0.08)] bg-[#F5F5F4]'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => handleVesselChange('silk')}
-                  className={`min-h-[28px] rounded-full px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${
+                  className={`min-h-[28px] rounded-full px-2.5 py-1 text-[11px] font-medium transition-all duration-200 whitespace-nowrap ${
                     vessel === 'silk'
-                      ? 'bg-[#FFFFFF] text-[#1C1917]'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? isDarkOrigin
+                        ? 'bg-[#FAF7F2] text-[#1C1917]'
+                        : 'bg-[#FFFFFF] text-[#1C1917]'
+                      : isDarkOrigin
+                        ? 'text-white/75 hover:text-white'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
                   }`}
                 >
                   Silk Ribbon
@@ -310,10 +406,14 @@ export function Bouquet3DViewport({
                 <button
                   type="button"
                   onClick={() => handleVesselChange('crystal')}
-                  className={`min-h-[28px] rounded-full px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${
+                  className={`min-h-[28px] rounded-full px-2.5 py-1 text-[11px] font-medium transition-all duration-200 whitespace-nowrap ${
                     vessel === 'crystal'
-                      ? 'bg-[#FFFFFF] text-[#1C1917]'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? isDarkOrigin
+                        ? 'bg-[#FAF7F2] text-[#1C1917]'
+                        : 'bg-[#FFFFFF] text-[#1C1917]'
+                      : isDarkOrigin
+                        ? 'text-white/75 hover:text-white'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
                   }`}
                 >
                   Crystal Vase
@@ -323,10 +423,14 @@ export function Bouquet3DViewport({
               <button
                 type="button"
                 onClick={handleButterfliesToggle}
-                className={`flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-medium transition whitespace-nowrap ${
+                className={`flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-medium transition-all duration-200 whitespace-nowrap ${
                   butterflies
-                    ? 'border-[#1C1917]/25 bg-[#F5F5F4] text-[#1C1917]'
-                    : 'border-[#E7E5E4] bg-white text-[#57534E] hover:text-[#1C1917]'
+                    ? isDarkOrigin
+                      ? 'border-white/30 bg-white/15 text-[#FAF7F2]'
+                      : 'border-[#1C1917]/25 bg-[#F5F5F4] text-[#1C1917]'
+                    : isDarkOrigin
+                      ? 'border-white/12 bg-transparent text-white/70 hover:text-white'
+                      : 'border-[rgba(28,25,23,0.1)] bg-white text-[#57534E] hover:text-[#1C1917]'
                 }`}
               >
                 <Sparkles className="h-3 w-3" />
@@ -336,7 +440,11 @@ export function Bouquet3DViewport({
               <button
                 type="button"
                 onClick={handleResetCam}
-                className="flex min-h-[32px] items-center gap-1 rounded-full border border-[#E7E5E4] bg-white px-3 py-1 text-[11px] font-medium text-[#57534E] transition hover:text-[#1C1917] whitespace-nowrap"
+                className={`flex min-h-[32px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-medium transition-all duration-200 whitespace-nowrap ${
+                  isDarkOrigin
+                    ? 'border-white/12 bg-transparent text-white/75 hover:text-white'
+                    : 'border-[rgba(28,25,23,0.1)] bg-white text-[#57534E] hover:text-[#1C1917]'
+                }`}
               >
                 <Compass className="h-3 w-3" />
                 <span>Reset</span>

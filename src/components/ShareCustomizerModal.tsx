@@ -1,14 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Check, Copy, Eye, Share2, Sparkles, X } from 'lucide-react';
 import type { BloomTemplate, SharePayload } from '../types';
-import { formatTemplateNumber } from '../data/templates';
 import { INSPIRE_LOVE_NOTES } from '../data/loveNotes';
 import {
   buildRichShareHtml,
+  buildShareHeader,
   buildShareMessage,
   buildShortShareUrl,
   SHARE_LINK_TEXT,
-  SHARE_MESSAGE_HEADER,
 } from '../utils/shareLink';
 import { LuxuryGiftBox } from './LuxuryGiftBox';
 import { ShareModalNativeBannerAd } from './AdsterraUnits';
@@ -74,7 +73,8 @@ export function ShareCustomizerModal({
     });
   }, [template.id, template.defaultMessage, toName, message, fromName, question, yesLabel, noLabel, routePath]);
 
-  const shareMessage = useMemo(() => buildShareMessage(shareUrl), [shareUrl]);
+  const shareHeader = useMemo(() => buildShareHeader(toName), [toName]);
+  const shareMessage = useMemo(() => buildShareMessage(shareUrl, toName), [shareUrl, toName]);
 
   const whatsappShareUrl = useMemo(
     () => `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
@@ -92,7 +92,7 @@ export function ShareCustomizerModal({
   const copySharePayload = async (e: React.MouseEvent<HTMLButtonElement>) => {
     onVibe(e);
     onStepChange?.(5);
-    const htmlPayload = buildRichShareHtml(shareUrl);
+    const htmlPayload = buildRichShareHtml(shareUrl, toName);
     const plainPayload = shareMessage;
     let copiedRich = false;
 
@@ -164,7 +164,7 @@ export function ShareCustomizerModal({
       try {
         await navigator.share({
           title: 'Tap to Open 🎁',
-          text: SHARE_MESSAGE_HEADER,
+          text: shareHeader,
           url: shareUrl,
         });
       } catch {
@@ -173,8 +173,16 @@ export function ShareCustomizerModal({
     }
   };
 
-  const handlePreview = (e: React.MouseEvent<HTMLButtonElement>) => {
-    onVibe(e);
+  const previewTriggeredRef = useRef(false);
+  const triggerPreviewOpen = (e?: React.SyntheticEvent<HTMLElement>) => {
+    if (previewTriggeredRef.current) return;
+    previewTriggeredRef.current = true;
+    window.setTimeout(() => {
+      previewTriggeredRef.current = false;
+    }, 350);
+    if (e && e.type === 'click' && 'clientX' in e) {
+      onVibe(e as React.MouseEvent<HTMLButtonElement>);
+    }
     onStepChange?.(4);
     onPreviewGift(
       {
@@ -191,6 +199,10 @@ export function ShareCustomizerModal({
     );
   };
 
+  const handlePreview = (e: React.MouseEvent<HTMLButtonElement>) => {
+    triggerPreviewOpen(e);
+  };
+
   const hasCustomQuestion = Boolean(safeQuestionDisplay);
 
   return (
@@ -201,18 +213,15 @@ export function ShareCustomizerModal({
       aria-labelledby="share-modal-title"
       data-testid="share-customizer-modal"
     >
-      <div className="animate-modal-3d modal-safe-h flex w-full max-w-4xl flex-col overflow-hidden rounded-[20px] border border-[#E7E5E4] bg-[#FFFFFF] shadow-xl">
+      <div className="animate-modal-3d modal-safe-h flex w-full max-w-4xl flex-col overflow-hidden rounded-[22px] border border-[rgba(28,25,23,0.08)] bg-[#FFFFFF]">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#E7E5E4] bg-[#FAF7F2] px-5 py-3.5 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[rgba(28,25,23,0.08)] bg-[#FAF7F2] px-6 py-4 sm:px-7">
           <div className="min-w-0">
-            <p className="font-mono-code text-[11px] text-[#78716C]">
-              #{formatTemplateNumber(template.id)} · Shareable Gift Card
-            </p>
             <h2
               id="share-modal-title"
-              className="font-editorial-italic truncate text-2xl font-normal text-[#1C1917]"
+              className="font-editorial-italic truncate text-[26px] font-normal leading-tight tracking-[-0.02em] text-[#1C1917] sm:text-[30px]"
             >
-              Share {template.name}
+              Personalize {template.name}
             </h2>
           </div>
 
@@ -236,39 +245,48 @@ export function ShareCustomizerModal({
             <div className="order-1 space-y-3.5 lg:order-2">
               <div
                 data-testid="luxury-gift-share-card"
-                className="overflow-hidden rounded-[20px] border border-[#E7E5E4] bg-[#FAF7F2]"
+                className="overflow-hidden rounded-[22px] border border-[rgba(28,25,23,0.08)] bg-[#FAF7F2]"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-12">
-                  {/* Left: Gift Box */}
-                  <div className="flex flex-col items-center justify-center border-b border-[#E7E5E4] bg-[#F5F5F4] p-4 text-center sm:col-span-5 sm:border-b-0 sm:border-r">
-                    <LuxuryGiftBox
-                      primaryColor={template.palette.primary}
-                      secondaryColor={template.palette.secondary}
-                      accentColor={template.palette.accent}
-                      mode="preview"
-                    />
-                    <a
-                      href={shareUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  {/* Left: Entire Gift Box card area + Unbox ✨ + caption is 100% clickable */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    data-testid="share-gift-box-clickable-area"
+                    aria-label="Preview and unbox your gift"
+                    onClick={(e) => triggerPreviewOpen(e)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        triggerPreviewOpen(e);
+                      }
+                    }}
+                    className="flex cursor-pointer touch-manipulation flex-col items-center justify-center border-b border-[rgba(28,25,23,0.08)] bg-[#F5F5F4] p-4 text-center transition-colors duration-200 hover:bg-[#EFECE9] sm:col-span-5 sm:border-b-0 sm:border-r"
+                  >
+                    <div className="pointer-events-none">
+                      <LuxuryGiftBox
+                        primaryColor={template.palette.primary}
+                        secondaryColor={template.palette.secondary}
+                        accentColor={template.palette.accent}
+                        mode="preview"
+                      />
+                    </div>
+                    <span
                       data-testid="share-clickable-link"
-                      className="mt-1 inline-block text-xs font-medium leading-snug text-[#BE123C] underline decoration-[#BE123C]/40 underline-offset-4 transition hover:text-[#1C1917]"
+                      className="pointer-events-none mt-1 inline-block text-xs font-medium leading-snug text-[#1C1917] underline decoration-[#1C1917]/30 underline-offset-4"
                     >
                       {SHARE_LINK_TEXT}
-                    </a>
+                    </span>
                   </div>
 
                   {/* Right: Gift Summary + Copyable Link */}
                   <div className="flex flex-col justify-between gap-3 p-4 sm:col-span-7">
                     <div className="space-y-1.5">
-                      <p className="font-mono-code text-[10px] font-medium uppercase tracking-wider text-[#78716C]">
-                        BloomVibe · #{formatTemplateNumber(template.id)}
-                      </p>
-                      <p className="font-editorial-italic text-xl font-normal leading-snug text-[#1C1917]">
+                      <p className="font-editorial-italic text-xl font-normal leading-snug tracking-[-0.02em] text-[#1C1917]">
                         {template.name}
                       </p>
-                      <p className="text-[11px] text-[#57534E]">
-                        For <span className="font-medium text-[#1C1917]">{safeToDisplay}</span>
+                      <p className="text-[12px] text-[#57534E]">
+                        Curated for <span className="font-medium text-[#1C1917]">{safeToDisplay}</span>
                         {' · '}From <span className="font-medium text-[#1C1917]">{safeFromDisplay}</span>
                       </p>
                       {hasCustomQuestion && (
@@ -297,20 +315,20 @@ export function ShareCustomizerModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 border-t border-[#E7E5E4] bg-[#FFFFFF] p-3">
+                <div className="grid grid-cols-3 gap-2 border-t border-[rgba(28,25,23,0.08)] bg-[#FFFFFF] p-3">
                   <button
                     type="button"
                     data-testid="copy-rich-link-btn"
                     onClick={handleCopyLink}
-                    className="btn-vibe flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#1C1917] px-2.5 py-2 text-xs font-medium text-[#FFFFFF]"
+                    className="btn-vibe flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[#1C1917] px-2.5 py-2 text-[13px] font-medium text-[#FAF7F2] transition-all duration-200 hover:bg-[#292524]"
                   >
                     {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    <span>{copied ? 'Copied' : 'Send Link'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleNativeShare}
-                    className="btn-vibe flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 py-2 text-xs font-medium text-[#1C1917] hover:bg-[#F5F5F4]"
+                    className="btn-vibe flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[rgba(28,25,23,0.12)] bg-transparent px-2.5 py-2 text-[13px] font-medium text-[#1C1917] transition-all duration-200 hover:bg-[#F5F5F4]"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     <span>Share</span>
@@ -357,7 +375,7 @@ export function ShareCustomizerModal({
 
             {/* Right / Left Form Column: Optional Custom Question & Note */}
             <div className="order-2 space-y-3.5 lg:order-1">
-              <div className="space-y-3 rounded-[20px] border border-[#E7E5E4] bg-[#FAF7F2] p-4">
+              <div className="space-y-3 rounded-[22px] border border-[rgba(28,25,23,0.08)] bg-[#FAF7F2] p-5">
                 <div>
                   <label
                     htmlFor="share-question-input"

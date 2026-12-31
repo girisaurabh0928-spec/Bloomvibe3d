@@ -96,7 +96,7 @@ export function BloomingHeartTreeCanvas({
       onPointerDown={(e) => {
         ctrlRef.current?.bloomAtClientPoint(e.clientX, e.clientY);
       }}
-      className={`contain-layout-paint relative w-full cursor-pointer overflow-hidden rounded-[20px] border border-[#E7E5E4] bg-[#F7EFEA] select-none ${viewportClassName} ${className}`}
+      className={`contain-layout-paint relative w-full cursor-pointer overflow-hidden rounded-[22px] border border-[rgba(28,25,23,0.08)] bg-[#F7EFEA] select-none ${viewportClassName} ${className}`}
     >
       <canvas
         ref={canvasRef}
@@ -111,21 +111,14 @@ export function BloomingHeartTreeCanvas({
         className="pointer-events-none absolute inset-y-0 left-0 w-[68%] bg-gradient-to-r from-[#F7EFEA]/88 via-[#F7EFEA]/46 to-transparent sm:w-[54%]"
       />
 
-      {/* Top-left subtle edition metadata (unboxed clean ink typography) */}
-      <div className="pointer-events-none absolute left-4 top-3 z-20 flex items-center gap-2 font-mono-code text-[10px] tracking-[0.12em] text-[#6d4b42]/80 lowercase sm:left-7 sm:top-4">
-        <span>birthday edition</span>
-        <span aria-hidden="true">·</span>
-        <span>tap anywhere to interact</span>
-      </div>
-
       {/* Left-side Editorial Typed + Calligraphic Birthday Typography */}
       <div className="pointer-events-none absolute inset-y-0 left-4 z-20 flex max-w-[58%] flex-col justify-center pr-2 sm:left-9 sm:max-w-[46%] lg:left-12">
         {cleanName && (
           <p
             data-testid="crafted-for-badge"
-            className="mb-2 inline-flex w-fit max-w-full items-center gap-1.5 truncate rounded-full border border-[#c97a89]/45 bg-[#fff8f5]/85 px-3 py-0.5 text-[11px] font-semibold tracking-[0.01em] text-[#7c3444] shadow-sm sm:px-3.5 sm:py-1 sm:text-xs"
+            className="font-editorial-italic mb-2 inline-flex w-fit max-w-full items-center gap-1.5 truncate rounded-full border border-[#1C1917]/12 bg-[#fff8f5]/88 px-3.5 py-0.5 text-[15px] tracking-[-0.02em] text-[#3a1a1d] sm:px-4 sm:py-1 sm:text-base"
           >
-            crafted for {cleanName}
+            Curated for {cleanName}
           </p>
         )}
 

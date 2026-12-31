@@ -17,13 +17,29 @@ import {
   type AnimatedButterfly,
   type AnimatedPetalPivot,
 } from './botanicalGeometry';
+import {
+  computeOriginStageState,
+  getMagicalOriginConfig,
+  getTemplateOriginIndex,
+  type MagicalOriginId,
+} from './magicalOrigins';
+import { buildOriginProp, type OriginPropHandle } from './originProps';
 
 interface CardSceneData {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   bouquetRoot: THREE.Group;
+  originIndex: MagicalOriginId;
+  originProp: OriginPropHandle;
   petals: AnimatedPetalPivot[];
-  stems: Array<{ mesh: THREE.Mesh; head: THREE.Group; leafMeshes: THREE.Mesh[]; delay: number; baseScale: number }>;
+  stems: Array<{
+    mesh: THREE.Mesh;
+    head: THREE.Group;
+    leafMeshes: THREE.Mesh[];
+    baseHeadPos: THREE.Vector3;
+    delay: number;
+    baseScale: number;
+  }>;
   heartMesh: THREE.Mesh | null;
   butterfly: AnimatedButterfly;
   pollenPoints: THREE.Points;
@@ -132,6 +148,7 @@ class SharedBouquetRenderer {
   private running = false;
   private contextLostHandler: ((e: Event) => void) | null = null;
   private unsubAdaptiveDpi: (() => void) | null = null;
+  private _tmpHeadPos = new THREE.Vector3();
   private prefersReduced = false;
 
   private ensureInit(): boolean {
@@ -403,14 +420,22 @@ class SharedBouquetRenderer {
     camera.position.set(0, 0.9, 4.3);
     camera.lookAt(0, 0.0, 0);
 
-    // Warm ivory-blush studio lighting rig matching hero viewport
-    scene.add(new THREE.HemisphereLight(0xfffaf5, 0xeadcd4, 1.42));
+    // Per-origin curated lighting mood matching the hero viewport
+    const originIndex = getTemplateOriginIndex(template.id);
+    const originConfig = getMagicalOriginConfig(originIndex);
+    scene.add(
+      new THREE.HemisphereLight(
+        originConfig.hemiSky,
+        originConfig.hemiGround,
+        originConfig.hemiIntensity,
+      ),
+    );
 
-    const keyLight = new THREE.DirectionalLight(0xfff6eb, 1.98);
+    const keyLight = new THREE.DirectionalLight(originConfig.keyColor, originConfig.keyIntensity);
     keyLight.position.set(4.0, 6.2, 5.2);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xf6d5d8, 0.92);
+    const rimLight = new THREE.DirectionalLight(originConfig.rimColor, originConfig.rimIntensity);
     rimLight.position.set(-4.2, 3.8, -3.4);
     scene.add(rimLight);
 
@@ -420,10 +445,12 @@ class SharedBouquetRenderer {
     stageGroup.position.y = -1.3;
     scene.add(stageGroup);
 
-    // Soft radial spotlight floor & grounded shadow
+    // Soft radial floor tint & grounded shadow matching active origin
     const floorMat = new THREE.MeshBasicMaterial({
       map: textures.studioFloor,
+      color: originConfig.floorTint,
       transparent: true,
+      opacity: originConfig.theme === 'dark' ? 0.55 : 0.9,
       depthWrite: false,
     });
     const floorMesh = new THREE.Mesh(this.floorGeo!, floorMat);
@@ -433,7 +460,7 @@ class SharedBouquetRenderer {
     const shadowMat = new THREE.MeshBasicMaterial({
       map: textures.contactShadow,
       transparent: true,
-      opacity: 0.85,
+      opacity: originConfig.theme === 'dark' ? 0.45 : 0.85,
       depthWrite: false,
     });
     const shadowMesh = new THREE.Mesh(this.shadowGeo!, shadowMat);
@@ -441,6 +468,17 @@ class SharedBouquetRenderer {
     shadowMesh.position.y = 0.008;
     stageGroup.add(shadowMesh);
     disposables.push(floorMat, shadowMat);
+
+    // Distinct 5.5s magical origin stage prop
+    const originProp = buildOriginProp(
+      originIndex,
+      textures,
+      originConfig.accentHex,
+      originConfig.secondaryHex,
+      true,
+    );
+    stageGroup.add(originProp.group);
+    disposables.push(originProp);
 
     const bouquetRoot = new THREE.Group();
     stageGroup.add(bouquetRoot);
@@ -622,11 +660,10 @@ class SharedBouquetRenderer {
         petalCount: template.petalCount,
         heroIndex: idx,
       });
-      head.group.position.set(
-        template.flowerType === 'heart' && idx === 0 ? 0.52 : spec.x,
-        template.flowerType === 'heart' && idx === 0 ? 2.02 : spec.y,
-        template.flowerType === 'heart' && idx === 0 ? 0.42 : spec.z,
-      );
+      const hx = template.flowerType === 'heart' && idx === 0 ? 0.52 : spec.x;
+      const hy = template.flowerType === 'heart' && idx === 0 ? 2.02 : spec.y;
+      const hz = template.flowerType === 'heart' && idx === 0 ? 0.42 : spec.z;
+      head.group.position.set(hx, hy, hz);
       head.group.rotation.set(spec.tiltX, idx * 0.85, spec.tiltZ);
       bouquetRoot.add(head.group);
 
@@ -635,6 +672,7 @@ class SharedBouquetRenderer {
         mesh: stemMesh,
         head: head.group,
         leafMeshes,
+        baseHeadPos: new THREE.Vector3(hx, hy, hz),
         delay: idx * 0.08,
         baseScale: template.flowerType === 'heart' ? spec.scale * 0.56 : spec.scale,
       });
@@ -721,13 +759,15 @@ class SharedBouquetRenderer {
       scene,
       camera,
       bouquetRoot,
+      originIndex,
+      originProp,
       petals,
       stems,
       heartMesh,
       butterfly,
       pollenPoints,
       pollenBase: pBase,
-      elapsed: 0.12 + (Number(template.id) % 4) * 0.14,
+      elapsed: 0.95 + (Number(template.id) % 4) * 0.25,
       lastTick: performance.now(),
       disposables,
     };
@@ -886,34 +926,46 @@ class SharedBouquetRenderer {
     }
     const elapsed = forceElapsed ?? (this.prefersReduced ? 5.2 : data.elapsed);
 
-    // 0-2s stems rise gracefully, then stay full height
-    const stemGlobal = easeOutCubic(Math.min(1, elapsed / 2.0));
+    const originState = computeOriginStageState(data.originIndex, elapsed);
+    data.originProp.update(elapsed, originState);
+
+    // 5.5s creation choreography tailored to each magical origin
+    const riseFactor = data.originProp.getBouquetRise
+      ? data.originProp.getBouquetRise(originState)
+      : 1;
+    const stemGlobal = originState.stemProgress;
+    const rootRise = 0.28 + riseFactor * 0.72;
+    data.bouquetRoot.scale.setScalar(rootRise);
     for (let i = 0; i < data.stems.length; i += 1) {
       const s = data.stems[i];
-      const lp = easeOutCubic((elapsed - s.delay) / 1.8);
-      s.mesh.visible = lp > 0.12;
-      s.mesh.scale.setScalar(Math.max(0.01, lp));
-      s.head.visible = lp > 0.3;
-      const hs = easeOutBack((elapsed - 0.7 - s.delay) / 1.6);
-      s.head.scale.setScalar(Math.max(0.01, hs) * s.baseScale);
+      const lp = easeOutCubic((elapsed - 0.1 - s.delay) / 2.0);
+      s.mesh.visible = lp > 0.06;
+      s.mesh.scale.set(1, Math.max(0.08, lp), 1);
+      s.head.visible = lp > 0.16;
+      const hs = easeOutBack((elapsed - 0.7 - s.delay) / 2.0);
+      s.head.scale.setScalar(Math.max(0.08, hs) * s.baseScale);
+      this._tmpHeadPos.copy(s.baseHeadPos);
+      data.originProp.applyHeadOffset?.(i, data.stems.length, originState, this._tmpHeadPos);
+      s.head.position.copy(this._tmpHeadPos);
       for (let li = 0; li < s.leafMeshes.length; li += 1) {
-        const lfp = easeOutCubic((elapsed - 0.45 - s.delay) / 1.2);
-        s.leafMeshes[li].scale.setScalar(Math.max(0.01, lfp * 0.74));
+        const lfp = easeOutCubic((elapsed - 0.45 - s.delay) / 1.6);
+        s.leafMeshes[li].scale.setScalar(Math.max(0.05, lfp * 0.74));
       }
     }
 
-    // Slow continuous breathing petal-bloom cycle
-    const bloomLoop = elapsed > 4.6 ? Math.sin(elapsed * 0.55) * 0.08 : 0;
+    // Slow continuous breathing petal-bloom cycle after 5.5s
+    const bloomLoop = elapsed > 5.5 ? Math.sin(elapsed * 0.55) * 0.08 : 0;
     for (let i = 0; i < data.petals.length; i += 1) {
       const p = data.petals[i];
-      const openT = easeOutCubic((elapsed - 1.2 - p.delay) / 2.3);
+      const openT = easeOutCubic((elapsed - 1.85 - p.delay * 1.1) / 2.8);
       const breathe = Math.sin(elapsed * 1.25 + p.phaseOffset) * 0.024;
       p.pivot.rotation.x = p.closedTilt + (p.openTilt - p.closedTilt) * openT + bloomLoop + breathe;
     }
 
     if (data.heartMesh) {
+      const hBloom = easeOutBack((elapsed - 1.25) / 2.2) * riseFactor;
       const pulse = 1 + Math.sin(elapsed * 2.2) * 0.04;
-      data.heartMesh.scale.setScalar(0.84 * pulse);
+      data.heartMesh.scale.setScalar(Math.max(0.01, hBloom) * 0.84 * pulse);
       data.heartMesh.rotation.y = Math.sin(elapsed * 0.7) * 0.25;
     }
 

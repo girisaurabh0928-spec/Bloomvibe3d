@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Link2, RotateCcw, Sparkles } from 'lucide-react';
-import { buildShareUrl } from '../utils/shareLink';
+import { buildShareMessage, buildShareUrl } from '../utils/shareLink';
 import { playCelebrationChord, playChime, playEscapeBoop } from '../utils/audio';
 import { triggerConfettiCelebration, triggerVibeBurst } from './ParticleBurstOverlay';
 import { MAX_PARAM_LENGTH, canPerformThrottledAction, sanitizeShareText } from '../utils/security';
@@ -229,11 +229,12 @@ export function MiniGamesSection({ onLaunchCustomYesLock }: MiniGamesSectionProp
 
   const handleCopyCustom = async () => {
     if (!cqLink || !canPerformThrottledAction('minigame_copy', 1500)) return;
+    const formatted = buildShareMessage(cqLink, cqTo);
     try {
-      await navigator.clipboard.writeText(cqLink);
+      await navigator.clipboard.writeText(formatted);
     } catch {
       const ta = document.createElement('textarea');
-      ta.value = cqLink;
+      ta.value = formatted;
       document.body.appendChild(ta);
       ta.select();
       document.execCommand('copy');

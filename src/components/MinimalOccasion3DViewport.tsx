@@ -129,7 +129,7 @@ export function MinimalOccasion3DViewport({
       data-testid={`minimal-3d-${variant}`}
       data-paused={String(paused || !inView)}
       style={glowStyle}
-      className={`contain-layout-paint bv-stage-frame relative w-full overflow-hidden rounded-[20px] border ${
+      className={`contain-layout-paint bv-stage-frame relative w-full overflow-hidden rounded-[22px] border border-white/[0.08] ${
         variant === 'birthday-halo' ? 'bg-[#07060a]' : 'bg-[#040812]'
       } ${className}`}
     >
@@ -158,9 +158,9 @@ export function MinimalOccasion3DViewport({
         <div className="pointer-events-none absolute inset-x-3 top-10 z-20 flex justify-center sm:top-3">
           <p
             data-testid="crafted-for-badge"
-            className="badge-crafted-gold max-w-full truncate rounded-full px-3.5 py-1 text-xs font-medium tracking-[0.01em] lowercase sm:px-4 sm:py-1.5 sm:text-sm"
+            className="font-editorial-italic max-w-full truncate rounded-full border border-white/15 bg-[#070709]/80 px-4 py-1 text-[15px] tracking-[-0.02em] text-[#FAF7F2] sm:text-base"
           >
-            crafted for {craftedForName}
+            Curated for {craftedForName}
           </p>
         </div>
       )}

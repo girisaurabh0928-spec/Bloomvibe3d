@@ -37,6 +37,7 @@ export function LuxuryGiftBox({
       role={isCompact ? undefined : 'button'}
       tabIndex={isCompact ? undefined : 0}
       aria-label={isCompact ? undefined : `${titleText} — tap to unbox`}
+      onPointerUp={isCompact ? undefined : (e) => onOpen?.(e)}
       onClick={isCompact ? undefined : (e) => onOpen?.(e)}
       onKeyDown={
         isCompact
@@ -48,17 +49,17 @@ export function LuxuryGiftBox({
               }
             }
       }
-      className={`relative mx-auto flex select-none flex-col items-center justify-center ${
+      className={`relative mx-auto flex select-none flex-col items-center justify-center touch-manipulation ${
         isCompact
           ? 'py-2'
-          : 'cursor-pointer py-4 outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#14060D] rounded-3xl'
+          : 'w-full cursor-pointer rounded-3xl py-4 outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#14060D]'
       }`}
     >
       {/* Warm Velvet Wine & Champagne Gold Glow */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute rounded-full blur-2xl transition-all duration-700 ${
-          unboxing ? 'scale-150 opacity-95' : 'animate-gift-glow opacity-60'
+        className={`pointer-events-none absolute rounded-full blur-2xl transition-opacity duration-[250ms] ${
+          unboxing ? 'scale-125 opacity-95' : 'animate-gift-glow opacity-60'
         } ${isCompact ? 'h-32 w-32' : 'h-56 w-56 sm:h-64 sm:w-64'}`}
         style={{
           background:
@@ -66,15 +67,15 @@ export function LuxuryGiftBox({
         }}
       />
 
-      {/* Box Container */}
+      {/* Box Container — all inner layers pointer-events-none so nothing blocks taps */}
       <div
-        className={`relative flex flex-col items-center ${
-          unboxing ? 'scale-105 transition-transform duration-500' : 'animate-gift-shake'
+        className={`pointer-events-none relative flex flex-col items-center ${
+          unboxing ? 'scale-105 transition-transform duration-[250ms] ease-out' : 'animate-gift-shake'
         }`}
       >
         {/* Recipient Title above box */}
         {!isCompact && (
-          <div className="mb-4 text-center">
+          <div className="pointer-events-none mb-4 text-center">
             <h2
               data-testid="boutique-gift-heading"
               className="font-editorial-italic text-2xl font-normal tracking-[-0.01em] text-[#FCF8F4] sm:text-3xl"
@@ -87,13 +88,13 @@ export function LuxuryGiftBox({
         {/* Lid + Wax Seal Unit (Pops off on unbox) */}
         <div
           aria-hidden="true"
-          className={`relative z-20 flex flex-col items-center transition-all duration-700 ${
+          className={`pointer-events-none relative z-20 flex flex-col items-center transition-transform duration-[250ms] ${
             unboxing ? 'animate-gift-lid-pop' : ''
           }`}
         >
           {/* Box Lid (#EFE0DC Cotton Paper) */}
           <div
-            className={`relative z-20 overflow-hidden rounded-t-[14px] rounded-b-[6px] border border-[#DCC4BD] shadow-[0_10px_24px_rgba(20,6,13,0.45)] ${
+            className={`pointer-events-none relative z-20 overflow-hidden rounded-t-[14px] rounded-b-[6px] border border-[#DCC4BD] shadow-[0_10px_24px_rgba(20,6,13,0.45)] ${
               isCompact ? 'h-6 w-[134px]' : 'h-11 w-52 sm:h-12 sm:w-60'
             }`}
             style={{
@@ -102,7 +103,7 @@ export function LuxuryGiftBox({
           >
             {/* Vertical Champagne-Gold Silk Ribbon */}
             <div
-              className={`mx-auto h-full border-x border-[#FBF0D3]/60 shadow-inner ${
+              className={`pointer-events-none mx-auto h-full border-x border-[#FBF0D3]/60 shadow-inner ${
                 isCompact ? 'w-5' : 'w-7 sm:w-8'
               }`}
               style={{ background: GOLD_RIBBON_VERTICAL }}
@@ -112,17 +113,17 @@ export function LuxuryGiftBox({
           {/* Embossed Champagne-Gold Wax Seal Emblem (♥) on Lid */}
           <div
             aria-hidden="true"
-            className="note-gold-seal absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full border border-[#FBF0D3]/80 shadow-[0_4px_12px_rgba(45,14,30,0.35)] sm:h-10 sm:w-10"
+            className="pointer-events-none note-gold-seal absolute left-1/2 top-1/2 z-40 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#FBF0D3]/80 shadow-[0_4px_12px_rgba(45,14,30,0.35)] sm:h-10 sm:w-10"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#7E571B]/35 bg-[radial-gradient(circle_at_35%_30%,rgba(255,248,224,0.4)_0%,rgba(166,122,52,0.22)_100%)] sm:h-7 sm:w-7">
-              <Heart className="h-3 w-3 fill-[#FFF8E6]/92 text-[#7A5316]/60 sm:h-3.5 sm:w-3.5" />
+            <span className="pointer-events-none flex h-6 w-6 items-center justify-center rounded-full border border-[#7E571B]/35 bg-[radial-gradient(circle_at_35%_30%,rgba(255,248,224,0.4)_0%,rgba(166,122,52,0.22)_100%)] sm:h-7 sm:w-7">
+              <Heart className="pointer-events-none h-3 w-3 fill-[#FFF8E6]/92 text-[#7A5316]/60 sm:h-3.5 sm:w-3.5" />
             </span>
           </div>
         </div>
 
         {/* Velvet Obsidian / Matte Blush-Ivory Box Body (#1D0813 / #EAE0DC) */}
         <div
-          className={`relative z-10 -mt-1 flex items-center justify-center rounded-b-[20px] rounded-t-sm border border-[#DCC4BD]/80 shadow-[0_24px_55px_rgba(7,1,4,0.75)] ${
+          className={`pointer-events-none relative z-10 -mt-1 flex items-center justify-center rounded-b-[20px] rounded-t-sm border border-[#DCC4BD]/80 shadow-[0_24px_55px_rgba(7,1,4,0.75)] ${
             isCompact ? 'h-24 w-[122px]' : 'h-38 w-52 sm:h-44 sm:w-60'
           }`}
           style={{
@@ -133,40 +134,34 @@ export function LuxuryGiftBox({
           {/* Vertical & Horizontal Silk Ribbons */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-b-[20px]">
             <div
-              className={`absolute inset-y-0 left-1/2 -translate-x-1/2 border-x border-[#FBF0D3]/40 ${
+              className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 border-x border-[#FBF0D3]/40 ${
                 isCompact ? 'w-5' : 'w-7 sm:w-8'
               }`}
               style={{ background: GOLD_RIBBON_VERTICAL }}
             />
             <div
-              className={`absolute inset-x-0 top-1/2 -translate-y-1/2 border-y border-[#FBF0D3]/40 ${
+              className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 border-y border-[#FBF0D3]/40 ${
                 isCompact ? 'h-4' : 'h-6 sm:h-7'
               }`}
               style={{ background: GOLD_RIBBON_HORIZONTAL }}
             />
           </div>
 
-          {/* Minimalist Boutiquesque "Tap to unbox" Pill Button */}
+          {/* Minimalist Boutiquesque "Unbox ✨" / "Tap to unbox" Pill (pure visual; outer box handles tap) */}
           {isCompact ? (
             <span
               data-testid="gift-box-open-badge"
-              className="relative z-20 inline-flex items-center justify-center rounded-full border border-[#D4AF37]/55 bg-[#2D0E1E]/85 px-3 py-1 text-[10px] font-medium text-[#FCF8F4] shadow-md whitespace-nowrap backdrop-blur-md"
+              className="pointer-events-none relative z-20 inline-flex items-center justify-center whitespace-nowrap rounded-full border border-[#D4AF37]/55 bg-[#2D0E1E]/85 px-3 py-1 text-[10px] font-medium text-[#FCF8F4] shadow-md backdrop-blur-md"
             >
               <span>Unbox ✨</span>
             </span>
           ) : (
-            <button
-              type="button"
+            <span
               data-testid="gift-box-open-btn"
-              disabled={unboxing}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpen?.(e);
-              }}
-              className="btn-vibe relative z-30 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#E8CFAF]/45 bg-[#2D0E1E]/85 px-6 py-2.5 text-center text-xs font-medium tracking-wide text-[#FCF8F4] shadow-[0_8px_25px_rgba(14,4,9,0.65)] backdrop-blur-xl transition hover:border-[#E8CFAF]/80 hover:bg-[#3D142B] disabled:opacity-85 sm:min-h-[48px] sm:px-7 sm:text-sm"
+              className="pointer-events-none relative z-30 inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#E8CFAF]/45 bg-[#2D0E1E]/85 px-6 py-2.5 text-center text-xs font-medium tracking-wide text-[#FCF8F4] shadow-[0_8px_25px_rgba(14,4,9,0.65)] backdrop-blur-xl sm:min-h-[48px] sm:px-7 sm:text-sm"
             >
               <span>{unboxing ? 'Unboxing… ✨' : 'Tap to unbox'}</span>
-            </button>
+            </span>
           )}
         </div>
       </div>

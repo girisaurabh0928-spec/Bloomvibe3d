@@ -15,6 +15,7 @@ import type { PreviewGiftCustom } from './components/ShareCustomizerModal';
 import { EditorialPreloader } from './components/EditorialPreloader';
 import { MobileBottomAdStrip } from './components/AdsterraUnits';
 import { LiveVisitorBadge } from './components/LiveVisitorBadge';
+import { isSlowConnection } from './three/adaptiveDpi';
 import {
   MAX_PARAM_LENGTH,
   isAutomatedBotClient,
@@ -78,7 +79,10 @@ const GiftExperienceModal = lazy(() =>
 );
 if (
   typeof window !== 'undefined' &&
-  (window.location.search.includes('t=') || window.location.search.includes('gift=1'))
+  (window.location.search.includes('g=') ||
+    window.location.search.includes('b=') ||
+    window.location.search.includes('t=') ||
+    window.location.search.includes('gift=1'))
 ) {
   void import('./components/GiftExperienceModal');
 }
@@ -123,7 +127,9 @@ export default function App() {
     if (isNewYearRoute(window.location.pathname)) return 'newyear2027';
     return sanitizeThemeParam(new URLSearchParams(window.location.search).get('theme'));
   });
-  const [showGlobalPreloader, setShowGlobalPreloader] = useState(true);
+  const [showGlobalPreloader, setShowGlobalPreloader] = useState(() =>
+    typeof navigator !== 'undefined' ? !isSlowConnection() : true,
+  );
   const [newYearPresetIdx, setNewYearPresetIdx] = useState(0);
   const [newYearCustomWish, setNewYearCustomWish] = useState('');
   const [isNewYearReceiverLink, setIsNewYearReceiverLink] = useState(false);
@@ -174,13 +180,14 @@ export default function App() {
     };
   }, [anyModalOpen]);
 
-  // Preload & pre-warm the inactive tab silently after initial load (requestIdleCallback / 800ms) for 0ms instant switching
+  // Defer inactive-tab preloading until browser idle (skipped on slow connections to save bandwidth)
   useEffect(() => {
+    if (isSlowConnection()) return undefined;
     let cancelled = false;
     let idleId = 0;
     let timerId = 0;
     const warmSecondary = () => {
-      if (cancelled) return;
+      if (cancelled || document.hidden) return;
       void Promise.all([
         import('./components/NewYear2027Scene'),
         import('./three/newYear2027DroneScene'),
@@ -197,9 +204,9 @@ export default function App() {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
     };
     if (typeof w.requestIdleCallback === 'function') {
-      idleId = w.requestIdleCallback(warmSecondary, { timeout: 800 });
+      idleId = w.requestIdleCallback(warmSecondary, { timeout: 1500 });
     } else {
-      timerId = window.setTimeout(warmSecondary, 800);
+      timerId = window.setTimeout(warmSecondary, 1500);
     }
 
     return () => {
@@ -332,13 +339,15 @@ export default function App() {
 
     // Direct shared Digital Care Letter link (/sorry-3d-rose, ?note=..., or /sorry-3d-rose?to=...) opens Note tab directly & auto-unfolds
     const incomingNote = sanitizeCareNote(urlParams.get('note'));
-    const hasExplicitTemplateParam = Boolean(urlParams.get('t') || urlParams.get('gift'));
+    const hasExplicitTemplateParam = Boolean(
+      urlParams.get('g') || urlParams.get('b') || urlParams.get('t') || urlParams.get('gift'),
+    );
     const safeThemeCheck = sanitizeThemeParam(urlParams.get('theme'));
     if (
       incomingNote ||
       (routeMood?.id === 'sorry' && !hasExplicitTemplateParam && safeThemeCheck !== 'newyear2027')
     ) {
-      const noteTo = sanitizeRecipientName(urlParams.get('to'));
+      const noteTo = sanitizeRecipientName(urlParams.get('n') ?? urlParams.get('to'));
       setActiveTheme('bouquets');
       setActiveMoodId('sorry');
       setActiveCategory('cute-apology');
@@ -350,14 +359,19 @@ export default function App() {
     }
 
     const safeTheme = sanitizeThemeParam(urlParams.get('theme'));
-    if (safeTheme === 'newyear2027') {
-      const presetIdx = parseNewYearPresetIndex(urlParams.get('ny'));
+    const isCompactNewYear =
+      urlParams.get('t') === '2' &&
+      urlParams.get('gift') !== '1' &&
+      !urlParams.get('b') &&
+      !urlParams.get('g');
+    if (safeTheme === 'newyear2027' || isCompactNewYear) {
+      const presetIdx = parseNewYearPresetIndex(urlParams.get('p') ?? urlParams.get('ny'));
       const sanitizedWish = sanitizeShareText(
-        urlParams.get('wish') ?? urlParams.get('msg'),
+        urlParams.get('m') ?? urlParams.get('wish') ?? urlParams.get('msg'),
         MAX_PARAM_LENGTH,
       );
-      const sanitizedTo = sanitizeRecipientName(urlParams.get('to'));
-      const sanitizedFrom = sanitizeShareText(urlParams.get('from'), 60);
+      const sanitizedTo = sanitizeRecipientName(urlParams.get('n') ?? urlParams.get('to'));
+      const sanitizedFrom = sanitizeShareText(urlParams.get('f') ?? urlParams.get('from'), 60);
       setActiveTheme('newyear2027');
       setNewYearPresetIdx(presetIdx);
       setNewYearCustomWish(sanitizedWish);
@@ -384,7 +398,7 @@ export default function App() {
     if (parsed) {
       const customQ = sanitizeShareText(urlParams.get('q'), MAX_PARAM_LENGTH);
       const customY = sanitizeShareText(urlParams.get('y'), 40);
-      const customN = sanitizeShareText(urlParams.get('n'), 40);
+      const customN = sanitizeShareText(urlParams.get('x'), 40);
 
       const baseMatched = getTemplateById(parsed.templateId) ?? routeTemplate;
       const matched: BloomTemplate =
@@ -409,13 +423,13 @@ export default function App() {
       return;
     }
 
-    // Even when opened on home without ?t=, support & sanitize ?wish= / ?msg= / ?to= / ?from= if provided
+    // Even when opened on home without ?t=/ ?b=/ ?g=, support & sanitize ?m=/?wish=/?msg=/?n=/?to=/?f=/?from=
     const standaloneMsg = sanitizeShareText(
-      urlParams.get('wish') ?? urlParams.get('msg'),
+      urlParams.get('m') ?? urlParams.get('wish') ?? urlParams.get('msg'),
       MAX_PARAM_LENGTH,
     );
-    const standaloneTo = sanitizeRecipientName(urlParams.get('to'));
-    const standaloneFrom = sanitizeShareText(urlParams.get('from'), 60);
+    const standaloneTo = sanitizeRecipientName(urlParams.get('n') ?? urlParams.get('to'));
+    const standaloneFrom = sanitizeShareText(urlParams.get('f') ?? urlParams.get('from'), 60);
     if (standaloneMsg || standaloneTo || standaloneFrom) {
       setGiftState({
         template: routeTemplate,
@@ -655,7 +669,7 @@ export default function App() {
         </div>
       </header>
 
-      <main id="top" className="mx-auto max-w-5xl px-4 pb-16 sm:px-6">
+      <main id="top" className="mx-auto max-w-5xl px-4 pb-24 sm:px-6">
         {/* Minimal Segmented Control (Bouquet · Heart Tree · 2027 · Note) */}
         <div className="flex justify-center pb-4 pt-4 sm:pb-5 sm:pt-6">
           <div
@@ -775,7 +789,7 @@ export default function App() {
           >
             <Suspense
               fallback={
-                <div className="bv-surface bv-ink-secondary flex h-[52dvh] min-h-[300px] items-center justify-center rounded-[20px] border text-xs font-medium tracking-[0.12em] uppercase min-[769px]:h-[64dvh]">
+                <div className="bv-surface bv-ink-secondary flex h-[44dvh] min-h-[260px] items-center justify-center rounded-[22px] border text-xs font-medium tracking-[0.12em] uppercase sm:h-[48dvh] sm:max-h-[384px]">
                   Preparing 2027 Sky…
                 </div>
               }
@@ -787,6 +801,7 @@ export default function App() {
                 onRecipientNameChange={handleRecipientNameChange}
                 locale={locale}
                 paused={!isNewYearInlineActive || anyModalOpen}
+                viewportClassName="h-[44dvh] min-h-[260px] sm:h-[48dvh] sm:max-h-[384px]"
                 onPresetChange={(idx) => {
                   setNewYearCustomWish('');
                   setNewYearPresetIdx(idx);
@@ -827,7 +842,7 @@ export default function App() {
           >
             <Suspense
               fallback={
-                <div className="bv-surface bv-ink-secondary flex h-[52dvh] min-h-[320px] items-center justify-center rounded-[20px] border text-xs font-medium tracking-[0.12em] uppercase sm:h-[60dvh]">
+                <div className="bv-surface bv-ink-secondary flex h-[44dvh] min-h-[260px] items-center justify-center rounded-[22px] border text-xs font-medium tracking-[0.12em] uppercase sm:h-[48dvh] sm:max-h-[384px]">
                   Loading 3D Experience…
                 </div>
               }
@@ -888,7 +903,7 @@ export default function App() {
       </main>
 
       {/* Quiet auto-matching editorial footer */}
-      <footer className="section-perf-contain bv-bg bv-border border-t pb-20">
+      <footer className="section-perf-contain bv-bg bv-border border-t pb-28">
         <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-4 py-10 text-center sm:px-6">
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             <button
@@ -996,10 +1011,13 @@ export default function App() {
                 : undefined
             }
             onClose={handleCloseGift}
-            onSendBack={(tpl) => {
+            onSendBack={() => {
+              if (typeof window !== 'undefined') {
+                window.location.assign(`${window.location.origin}/`);
+                return;
+              }
               setGiftState(null);
-              setShareTemplate(tpl);
-              setSenderStep(2);
+              setActiveTheme('bouquets');
             }}
             onVibe={(e) => triggerVibe(e, 1.1)}
             onReceiverStep={setReceiverStep}
@@ -1015,10 +1033,12 @@ export default function App() {
             locale={locale}
             isReceiverLink={isNewYearReceiverLink}
             onSendBackBouquet={() => {
+              if (typeof window !== 'undefined') {
+                window.location.assign(`${window.location.origin}/`);
+                return;
+              }
               setShowNewYearFullReveal(false);
               setActiveTheme('bouquets');
-              setShareTemplate(heroTemplate);
-              setSenderStep(2);
             }}
             onPresetChange={(idx) => {
               setNewYearCustomWish('');
@@ -1041,7 +1061,12 @@ export default function App() {
 
       <MobileBottomAdStrip
         hidden={Boolean(
-          codeTemplate || newYearCodePayload || shareTemplate || giftState || showInquiry,
+          codeTemplate ||
+            newYearCodePayload ||
+            shareTemplate ||
+            giftState ||
+            showNewYearFullReveal ||
+            showInquiry,
         )}
       />
 

@@ -25,6 +25,7 @@ interface MidnightCareLetterExperienceProps {
   paused?: boolean;
   onFirstFrameReady?: () => void;
   onTriggerVibe?: (event?: React.MouseEvent<HTMLElement>, pitch?: number) => void;
+  viewportClassName?: string;
 }
 
 type RevealPhase = 'sealed' | 'unsealing' | 'flap' | 'revealed';
@@ -75,6 +76,7 @@ export function MidnightCareLetterExperience({
   paused = false,
   onFirstFrameReady,
   onTriggerVibe,
+  viewportClassName,
 }: MidnightCareLetterExperienceProps) {
   const [phase, setPhase] = useState<RevealPhase>('sealed');
   const [sequenceKey, setSequenceKey] = useState(0);
@@ -94,14 +96,14 @@ export function MidnightCareLetterExperience({
     onReadyRef.current?.();
   }, []);
 
-  // Automatic 0.4s cinematic reveal: dissolve seal -> fold 3D flap -> glide lined parchment upward
+  // 5.5s cinematic reveal: 0-1.45s seal shimmer & crack -> 1.45-2.2s seal split -> 2.2-3.0s 3D flap open -> 3.0-5.5s letter glides & reveals line by line
   useEffect(() => {
     clearSequenceTimers();
     setPhase('sealed');
 
-    const t1 = window.setTimeout(() => setPhase('unsealing'), 400);
-    const t2 = window.setTimeout(() => setPhase('flap'), 860);
-    const t3 = window.setTimeout(() => setPhase('revealed'), 1320);
+    const t1 = window.setTimeout(() => setPhase('unsealing'), 1450);
+    const t2 = window.setTimeout(() => setPhase('flap'), 2200);
+    const t3 = window.setTimeout(() => setPhase('revealed'), 3050);
 
     timersRef.current = [t1, t2, t3];
     return clearSequenceTimers;
@@ -122,19 +124,28 @@ export function MidnightCareLetterExperience({
     return clean || careCopy.defaultMessage || DEFAULT_CARE_NOTE_MESSAGE;
   }, [noteMessage, careCopy.defaultMessage]);
 
-  const messageWords = useMemo(
-    () =>
-      effectiveMessage
-        .split(/(\s+)/)
-        .filter((token) => token.length > 0),
-    [effectiveMessage],
-  );
-
-  // Track exact non-whitespace word count so the signature fades in gracefully after the last word
-  const totalAnimatedWords = useMemo(
-    () => messageWords.filter((token) => token.trim().length > 0).length,
-    [messageWords],
-  );
+  // Split message into crisp lines so each line reveals sequentially inside 3.4s -> 5.4s
+  const messageLines = useMemo(() => {
+    const rawLines = effectiveMessage
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const lines: string[] = [];
+    for (const para of rawLines) {
+      const words = para.split(/\s+/);
+      let cur = '';
+      for (const word of words) {
+        if ((cur + ' ' + word).trim().length > 36 && cur.length > 0) {
+          lines.push(cur);
+          cur = word;
+        } else {
+          cur = cur ? `${cur} ${word}` : word;
+        }
+      }
+      if (cur) lines.push(cur);
+    }
+    return lines.length > 0 ? lines : [effectiveMessage];
+  }, [effectiveMessage]);
 
   const shareUrl = useMemo(() => {
     const origin =
@@ -161,7 +172,9 @@ export function MidnightCareLetterExperience({
       {/* Velvet Wine-Obsidian Stage (#2D0E1E -> #14060D) with Floating Champagne-Gold Dust */}
       <div
         data-testid="velvet-letter-stage"
-        className="note-wine-stage relative mx-auto h-[570px] w-full overflow-hidden rounded-[24px] border border-[#E8CFAF]/20 shadow-[0_28px_80px_rgba(7,1,4,0.65)] sm:h-[610px]"
+        className={`note-wine-stage relative mx-auto w-full overflow-hidden rounded-[22px] border border-[#E8CFAF]/20 ${
+          viewportClassName || 'h-[520px] sm:h-[566px]'
+        }`}
       >
         {/* Ultra-subtle radial warm halo centered behind the rising parchment */}
         <div
@@ -194,9 +207,9 @@ export function MidnightCareLetterExperience({
           ))}
         </div>
 
-        {/* Quiet top-left whisper label + top-right frosted Replay button */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4">
-          <span className="font-mono-code text-[10px] tracking-[0.14em] text-[#E9D1BC]/70 lowercase sm:text-[11px]">
+        {/* Quiet top-left whisper label + top-right Replay pill cleanly above letter area */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-50 flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4">
+          <span className="font-mono-code max-w-[65%] truncate text-[10px] tracking-[0.14em] text-[#E9D1BC]/70 lowercase sm:text-[11px]">
             {cleanRecipient
               ? `${careCopy.privateNotePrefix} ${cleanRecipient}`
               : careCopy.privateNoteBrand}
@@ -207,7 +220,7 @@ export function MidnightCareLetterExperience({
             data-testid="care-letter-replay-btn"
             onClick={handleReplay}
             aria-label={careCopy.replayReveal}
-            className="pointer-events-auto inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#E8CFAF]/25 bg-[#1D0813]/65 px-3 text-[11px] font-medium text-[#F7ECE3] backdrop-blur-md transition duration-200 hover:border-[#E8CFAF]/45 hover:bg-[#2D0E1E]/85 active:scale-[0.97]"
+            className="pointer-events-auto inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-[#E8CFAF]/25 bg-[#1D0813]/85 px-3.5 text-[11px] font-medium text-[#F7ECE3] transition-all duration-200 hover:border-[#E8CFAF]/50 hover:bg-[#2D0E1E] active:scale-[0.97]"
           >
             <RotateCcw className="h-3 w-3 text-[#E4C17A]" />
             <span>{careCopy.replay}</span>
@@ -215,8 +228,8 @@ export function MidnightCareLetterExperience({
         </div>
 
         {/* Physical Multi-Layered Blush-Ivory Cotton Envelope & Rising Gold-Trimmed Parchment */}
-        <div dir="ltr" className="absolute inset-x-0 bottom-7 flex justify-center px-3 sm:bottom-9 sm:px-6">
-          <div className="relative h-[190px] w-full max-w-[344px] [perspective:1200px] sm:h-[220px] sm:max-w-[432px]">
+        <div dir="ltr" className="absolute inset-x-0 bottom-5 flex justify-center px-3 sm:bottom-7 sm:px-6">
+          <div className="relative h-[172px] w-full max-w-[336px] [perspective:1200px] sm:h-[196px] sm:max-w-[424px]">
             {/* Grounded ambient contact shadow beneath the heavy cotton envelope */}
             <div
               aria-hidden="true"
@@ -298,94 +311,132 @@ export function MidnightCareLetterExperience({
               </svg>
             </div>
 
-            {/* Layer 3: Embossed Champagne-Gold Wax Seal Emblem (♥) — dissolves at 0.4s */}
+            {/* Layer 3: Embossed Champagne-Gold Wax Seal Emblem (♥) — shimmers, cracks & opens within 2.2s */}
             <div
+              key={`seal-${sequenceKey}`}
               aria-hidden="true"
               data-testid="gold-wax-seal"
-              className={`note-gold-seal pointer-events-none absolute left-1/2 top-[104px] z-50 flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[#FBF0D3]/80 sm:top-[118px] sm:h-[58px] sm:w-[58px] ${
+              className={`note-gold-seal pointer-events-none absolute left-1/2 top-[104px] z-50 flex h-[54px] w-[54px] items-center justify-center overflow-hidden rounded-full border border-[#FBF0D3]/85 sm:top-[118px] sm:h-[60px] sm:w-[60px] ${
                 sealDissolved
-                  ? 'animate-seal-dissolve'
-                  : '-translate-x-1/2 -translate-y-1/2 scale-100 opacity-100'
+                  ? 'animate-seal-crack-open'
+                  : 'animate-seal-shimmer -translate-x-1/2 -translate-y-1/2 scale-100 opacity-100'
               }`}
             >
+              {/* Metallic sheen sweep across wax seal */}
+              <span
+                aria-hidden="true"
+                className="animate-seal-sheen pointer-events-none absolute inset-0 rounded-full"
+              />
+              {/* Hairline fracture cracks forming before the seal splits open */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 60 60"
+                className="animate-seal-crack-lines pointer-events-none absolute inset-0 h-full w-full"
+              >
+                <path
+                  d="M29 4 L27 18 L33 27 L25 38 L31 56"
+                  fill="none"
+                  stroke="#5E3A0A"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M33 27 L46 21 L54 25"
+                  fill="none"
+                  stroke="#5E3A0A"
+                  strokeWidth="1.1"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M27 18 L14 23 L7 19"
+                  fill="none"
+                  stroke="#FFF1BE"
+                  strokeWidth="0.9"
+                  strokeOpacity="0.8"
+                  strokeLinecap="round"
+                />
+              </svg>
               {/* Inner debossed wax stamp ring */}
-              <span className="flex h-[38px] w-[38px] items-center justify-center rounded-full border border-[#7E571B]/35 bg-[radial-gradient(circle_at_35%_30%,rgba(255,248,224,0.4)_0%,rgba(166,122,52,0.22)_100%)] shadow-[inset_0_2px_4px_rgba(92,58,14,0.4)] sm:h-[42px] sm:w-[42px]">
+              <span className="relative flex h-[38px] w-[38px] items-center justify-center rounded-full border border-[#7E571B]/35 bg-[radial-gradient(circle_at_35%_30%,rgba(255,248,224,0.4)_0%,rgba(166,122,52,0.22)_100%)] shadow-[inset_0_2px_4px_rgba(92,58,14,0.4)] sm:h-[42px] sm:w-[42px]">
                 <Heart className="h-4 w-4 fill-[#FFF8E6]/92 text-[#7A5316]/60 drop-shadow-[0_1px_0_rgba(255,252,240,0.65)] sm:h-[18px] sm:w-[18px]" />
               </span>
             </div>
 
-            {/* Layer 4: Gold-Trimmed Lined Warm-Parchment Letter Card (#FCF8F4) emerging upward */}
+            {/* Layer 4: Gold-Trimmed Lined Warm-Parchment Letter Card (#FCF8F4) emerging cleanly above pocket */}
             <div
               key={sequenceKey}
               data-testid="care-letter-card"
               aria-hidden={!letterRevealed}
-              className={`absolute inset-x-3 bottom-[44px] z-20 mx-auto max-w-[318px] origin-bottom transition-all duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:inset-x-4 sm:bottom-[58px] sm:max-w-[398px] ${
+              className={`absolute inset-x-2.5 bottom-[24px] z-20 mx-auto max-w-[316px] origin-bottom transition-all duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:inset-x-4 sm:bottom-[30px] sm:max-w-[392px] ${
                 letterRevealed
-                  ? 'pointer-events-auto -translate-y-[104px] scale-100 opacity-100 sm:-translate-y-[112px]'
-                  : 'pointer-events-none translate-y-[30px] scale-[0.94] opacity-0'
+                  ? 'pointer-events-auto -translate-y-[66px] scale-100 opacity-100 sm:-translate-y-[74px]'
+                  : 'pointer-events-none translate-y-[24px] scale-[0.94] opacity-0'
               }`}
             >
-              <div className="note-parchment-lined relative overflow-hidden rounded-[12px] border border-[#D9C3A3] px-5 pb-[62px] pt-5 text-[#2D161C] shadow-[0_26px_65px_rgba(12,2,7,0.62),0_2px_8px_rgba(90,33,44,0.14)] ring-1 ring-inset ring-[#E9D7BC] sm:px-7 sm:pb-[66px] sm:pt-6">
+              <div className="note-parchment-lined relative flex flex-col overflow-hidden rounded-[12px] border border-[#D9C3A3] text-[#2D161C] shadow-[0_22px_54px_rgba(12,2,7,0.52),0_2px_8px_rgba(90,33,44,0.12)] ring-1 ring-inset ring-[#E9D7BC]">
                 {/* Delicate antique-gold inner stationery frame */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-2.5 rounded-[8px] border border-[#C6A165]/38"
+                  className="pointer-events-none absolute inset-2.5 rounded-[8px] border border-[#C6A165]/35"
                 />
 
-                {/* Flowing Great Vibes Calligraphic Salutation */}
-                <p
-                  data-testid="care-letter-salutation"
-                  dir={locale === 'ar' ? 'rtl' : 'ltr'}
-                  className="font-script relative z-10 text-[30px] leading-[1.15] text-[#5A212C] sm:text-[34px]"
-                >
-                  {careCopy.salutationPrefix} {salutationName},
-                </p>
+                {/* Dedicated scrollable reading window positioned 100% ABOVE the blush pocket crest */}
+                <div className="relative z-10 max-h-[268px] overflow-y-auto overscroll-contain px-6 py-5 sm:max-h-[300px]">
+                  {/* Flowing Great Vibes Calligraphic Salutation */}
+                  <p
+                    data-testid="care-letter-salutation"
+                    dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                    className="font-script text-[26px] leading-[1.16] text-[#5A212C] sm:text-[30px]"
+                  >
+                    {careCopy.salutationPrefix} {salutationName},
+                  </p>
 
-                {/* Thin gold hairline flourish under salutation */}
-                <div
-                  aria-hidden="true"
-                  className="relative z-10 mb-3 mt-1 h-px w-16 bg-gradient-to-r from-[#C6A165]/75 to-transparent"
-                />
+                  {/* Thin gold hairline flourish under salutation */}
+                  <div
+                    aria-hidden="true"
+                    className="mb-2.5 mt-1 h-px w-14 bg-gradient-to-r from-[#C6A165]/75 to-transparent"
+                  />
 
-                {/* Smooth word-by-word reveal of the heartfelt USA care message */}
-                <p
-                  data-testid="care-letter-body"
-                  dir={locale === 'ar' ? 'rtl' : 'ltr'}
-                  className="font-editorial-italic relative z-10 whitespace-pre-wrap text-[17px] leading-[1.55] text-[#351B22] sm:text-[19px] sm:leading-[1.58]"
-                >
-                  {messageWords.map((token, idx) => {
-                    if (/^\s+$/.test(token)) {
-                      return token;
-                    }
-                    const wordOrdinal = messageWords
-                      .slice(0, idx)
-                      .filter((t) => t.trim().length > 0).length;
-                    const delayMs = 220 + wordOrdinal * 58;
-                    return (
-                      <span
-                        key={`${sequenceKey}-${idx}`}
-                        className={letterRevealed ? 'animate-letter-word' : 'opacity-0'}
-                        style={{ animationDelay: `${delayMs}ms` }}
-                      >
-                        {token}
-                      </span>
-                    );
-                  })}
-                </p>
+                  {/* Smooth line-by-line reveal completing cleanly at ~5.5s */}
+                  <div
+                    data-testid="care-letter-body"
+                    dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                    className="font-editorial-italic flex flex-col gap-0.5 text-[15px] leading-[1.48] text-[#351B22] sm:text-[16px] sm:leading-[1.52]"
+                  >
+                    {messageLines.map((line, idx) => {
+                      const spanMs = Math.min(1850, Math.max(900, messageLines.length * 320));
+                      const stepMs = messageLines.length > 1 ? spanMs / messageLines.length : 0;
+                      const delayMs = 380 + Math.round(idx * stepMs);
+                      return (
+                        <span
+                          key={`${sequenceKey}-line-${idx}`}
+                          className={letterRevealed ? 'animate-letter-line block' : 'block opacity-0'}
+                          style={{ animationDelay: `${delayMs}ms` }}
+                        >
+                          {line}
+                        </span>
+                      );
+                    })}
+                  </div>
 
-                {/* Delicate cursive sign-off */}
-                <p
-                  data-testid="care-letter-signature"
-                  dir={locale === 'ar' ? 'rtl' : 'ltr'}
-                  className={`font-script relative z-10 mt-3.5 text-end text-[23px] leading-none text-[#6C2B38] sm:mt-4 sm:text-[26px] ${
-                    letterRevealed ? 'animate-letter-word' : 'opacity-0'
-                  }`}
-                  style={{
-                    animationDelay: `${260 + totalAnimatedWords * 58 + 180}ms`,
-                  }}
-                >
-                  {careCopy.signOff}
-                </p>
+                  {/* Delicate cursive sign-off landing at ~5.5s */}
+                  <p
+                    data-testid="care-letter-signature"
+                    dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                    className={`font-script mt-3.5 text-end text-[23px] leading-none text-[#6C2B38] sm:mt-4 sm:text-[26px] ${
+                      letterRevealed ? 'animate-letter-line' : 'opacity-0'
+                    }`}
+                    style={{
+                      animationDelay: `${380 + Math.min(1950, Math.max(950, messageLines.length * 320)) + 120}ms`,
+                    }}
+                  >
+                    {careCopy.signOff}
+                  </p>
+                </div>
+
+                {/* Parchment tuck skirt extending behind the front blush envelope pocket so zero words sit behind the flap */}
+                <div aria-hidden="true" className="h-[78px] shrink-0 sm:h-[86px]" />
               </div>
             </div>
 
@@ -488,7 +539,7 @@ export function MidnightCareLetterExperience({
       {/* Sleek Customize Letter Card + Localized Emotional Care Presets */}
       <div
         data-testid="care-letter-editor"
-        className="bv-surface mx-auto mt-4 w-full max-w-2xl rounded-[20px] border p-4 backdrop-blur-md sm:p-6"
+        className="bv-surface mx-auto mt-6 w-full max-w-2xl rounded-[22px] border p-5 sm:p-7"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-editorial-italic bv-ink text-2xl font-normal tracking-[-0.01em] sm:text-3xl">

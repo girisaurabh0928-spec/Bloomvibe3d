@@ -77,11 +77,11 @@ interface GroundPetal {
 }
 
 const HEART_PALETTE: ReadonlyArray<{ color: string; hi: string; shadow: string; weight: number }> = [
-  { color: '#E85D75', hi: '#FFB7C5', shadow: '#A8324A', weight: 22 }, // rose coral
-  { color: '#F28482', hi: '#FFD3CE', shadow: '#BC4E4E', weight: 20 }, // soft coral
-  { color: '#F7A8B8', hi: '#FFE5EC', shadow: '#C4687B', weight: 20 }, // blush pink
-  { color: '#D64564', hi: '#FF9AB0', shadow: '#8C233B', weight: 14 }, // deep berry rose
-  { color: '#F4C86A', hi: '#FFF2C6', shadow: '#B9872B', weight: 12 }, // warm champagne gold
+  { color: '#E8909C', hi: '#FFE8DC', shadow: '#A84858', weight: 24 }, // luminous rose-gold
+  { color: '#E85D75', hi: '#FFD1DC', shadow: '#A8324A', weight: 18 }, // rose coral
+  { color: '#F2A2A8', hi: '#FFF0E8', shadow: '#BC6670', weight: 18 }, // soft rose-gold blush
+  { color: '#F4C86A', hi: '#FFF6D4', shadow: '#B9872B', weight: 16 }, // champagne gold
+  { color: '#D86B82', hi: '#FFC4D4', shadow: '#8C334A', weight: 12 }, // warm berry rose-gold
   { color: '#FBE0DA', hi: '#FFFFFF', shadow: '#CCA39A', weight: 12 }, // pearl blush
 ];
 
@@ -125,6 +125,30 @@ function isInsideHeart(nx: number, ny: number): boolean {
   const y = -ny * 1.18 - 0.12;
   const a = x * x + y * y - 1;
   return a * a * a - x * x * y * y * y <= 0;
+}
+
+interface GoldenRoot {
+  x0: number;
+  y0: number;
+  cx: number;
+  cy: number;
+  x1: number;
+  y1: number;
+  w0: number;
+  w1: number;
+  startAt: number;
+  duration: number;
+}
+
+function buildGoldenRoots(): GoldenRoot[] {
+  return [
+    { x0: -0.01, y0: 0.0, cx: -0.1, cy: 0.025, x1: -0.28, y1: 0.045, w0: 0.026, w1: 0.004, startAt: 0.0, duration: 1.2 },
+    { x0: 0.01, y0: 0.0, cx: 0.11, cy: 0.025, x1: 0.29, y1: 0.045, w0: 0.026, w1: 0.004, startAt: 0.05, duration: 1.2 },
+    { x0: -0.03, y0: 0.008, cx: -0.15, cy: 0.055, x1: -0.34, y1: 0.068, w0: 0.015, w1: 0.003, startAt: 0.2, duration: 1.15 },
+    { x0: 0.03, y0: 0.008, cx: 0.16, cy: 0.055, x1: 0.35, y1: 0.068, w0: 0.015, w1: 0.003, startAt: 0.25, duration: 1.15 },
+    { x0: -0.005, y0: 0.012, cx: -0.05, cy: 0.055, x1: -0.12, y1: 0.072, w0: 0.012, w1: 0.0025, startAt: 0.35, duration: 1.0 },
+    { x0: 0.005, y0: 0.012, cx: 0.05, cy: 0.055, x1: 0.12, y1: 0.072, w0: 0.012, w1: 0.0025, startAt: 0.4, duration: 1.0 },
+  ];
 }
 
 function buildBranches(): BranchSegment[] {
@@ -402,6 +426,7 @@ export function createHeartTreeScene(
   const particleFactor = adaptiveDpi.getParticleFactor();
   const spriteCache = new Map<string, HTMLCanvasElement | null>();
 
+  const goldenRoots = buildGoldenRoots();
   const branches = buildBranches();
   const canopyHearts = buildCanopyHearts(Math.max(160, Math.round(380 * particleFactor)));
   const groundPetals = buildGroundPetals(Math.max(14, Math.round(38 * particleFactor)));
@@ -461,6 +486,7 @@ export function createHeartTreeScene(
   let cachedBgGrad: CanvasGradient | null = null;
   let cachedAuraGrad: CanvasGradient | null = null;
   let cachedShadowGrad: CanvasGradient | null = null;
+  let cachedRootGlowGrad: CanvasGradient | null = null;
   let cachedTrunkGrad: CanvasGradient | null = null;
 
   const rebuildCachedGradients = () => {
@@ -500,14 +526,26 @@ export function createHeartTreeScene(
     cachedShadowGrad.addColorStop(0, '#5A3228');
     cachedShadowGrad.addColorStop(1, 'rgba(90, 50, 40, 0)');
 
+    cachedRootGlowGrad = ctx.createRadialGradient(
+      baseX,
+      baseY + treeScale * 0.025,
+      2,
+      baseX,
+      baseY + treeScale * 0.025,
+      treeScale * 0.42,
+    );
+    cachedRootGlowGrad.addColorStop(0, 'rgba(255, 224, 138, 0.72)');
+    cachedRootGlowGrad.addColorStop(0.45, 'rgba(244, 190, 96, 0.28)');
+    cachedRootGlowGrad.addColorStop(1, 'rgba(244, 190, 96, 0)');
+
     cachedTrunkGrad = ctx.createLinearGradient(
       baseX - treeScale * 0.1,
       baseY,
       baseX + treeScale * 0.12,
       baseY - treeScale * 0.7,
     );
-    cachedTrunkGrad.addColorStop(0, '#2B1710');
-    cachedTrunkGrad.addColorStop(0.5, '#3E241A');
+    cachedTrunkGrad.addColorStop(0, '#5E3818');
+    cachedTrunkGrad.addColorStop(0.38, '#462619');
     cachedTrunkGrad.addColorStop(1, '#583526');
   };
 
@@ -547,7 +585,9 @@ export function createHeartTreeScene(
     }
 
     // Soft grounded shadow ellipse beneath trunk
-    const groundProgress = easeOutCubic(t / 0.7);
+    // 5.5-second timing scale for Heart Tree creation animation
+    const creationT = Math.min(5.5, t);
+    const groundProgress = easeOutCubic(creationT / 1.5);
     if (cachedShadowGrad) {
       ctx.save();
       ctx.globalAlpha = 0.22 * groundProgress;
@@ -568,7 +608,56 @@ export function createHeartTreeScene(
     ctx.stroke();
     ctx.restore();
 
-    // 2. Organic dark-espresso trunk & branches growing upward (clipped cleanly at ground plane!)
+    // 1.5. Glowing golden roots pulsing & fanning outward at trunk base (0.0s -> 1.8s)
+    const rootPulse = 0.78 + Math.sin(t * 2.6) * 0.18;
+    const rootAuraAlpha = easeOutCubic(creationT / 1.1) * (0.55 + 0.45 * (1 - easeOutCubic((creationT - 3.6) / 1.9)));
+    if (cachedRootGlowGrad && rootAuraAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = rootAuraAlpha * rootPulse;
+      ctx.fillStyle = cachedRootGlowGrad;
+      ctx.beginPath();
+      ctx.ellipse(baseX, baseY + treeScale * 0.028, treeScale * 0.44, treeScale * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.save();
+    for (let i = 0; i < goldenRoots.length; i += 1) {
+      const gr = goldenRoots[i];
+      const rp = easeOutCubic((creationT - gr.startAt) / gr.duration);
+      if (rp <= 0.001) continue;
+      // Soft amber halo pass
+      ctx.strokeStyle = `rgba(244, 196, 98, ${0.34 * rootPulse})`;
+      drawTaperedCurve(
+        ctx,
+        baseX + gr.x0 * treeScale,
+        baseY + gr.y0 * treeScale,
+        baseX + gr.cx * treeScale,
+        baseY + gr.cy * treeScale,
+        baseX + gr.x1 * treeScale,
+        baseY + gr.y1 * treeScale,
+        gr.w0 * treeScale * 1.9,
+        gr.w1 * treeScale * 1.6,
+        rp,
+      );
+      // Crisp luminous champagne-gold root core
+      ctx.strokeStyle = '#F6CE72';
+      drawTaperedCurve(
+        ctx,
+        baseX + gr.x0 * treeScale,
+        baseY + gr.y0 * treeScale,
+        baseX + gr.cx * treeScale,
+        baseY + gr.cy * treeScale,
+        baseX + gr.x1 * treeScale,
+        baseY + gr.y1 * treeScale,
+        gr.w0 * treeScale,
+        gr.w1 * treeScale,
+        rp,
+      );
+    }
+    ctx.restore();
+
+    // 2. Organic rose-espresso trunk & branches rising from glowing golden roots
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, width, baseY + treeScale * 0.026);
@@ -578,9 +667,10 @@ export function createHeartTreeScene(
       ctx.strokeStyle = cachedTrunkGrad;
     }
 
+    const branchTime = Math.max(0, (creationT - 0.55) * (3.8 / 4.95));
     for (let i = 0; i < branches.length; i += 1) {
       const b = branches[i];
-      const p = easeOutCubic((t - b.startAt) / b.duration);
+      const p = easeOutCubic((branchTime - b.startAt * 1.8) / (b.duration * 1.6));
       if (p <= 0) continue;
       drawTaperedCurve(
         ctx,
@@ -598,7 +688,7 @@ export function createHeartTreeScene(
     ctx.restore();
 
     // 3. Fallen petals resting on the base ground line (fade in once canopy blooms)
-    const groundPetalAlpha = easeOutCubic((t - 1.15) / 1.0);
+    const groundPetalAlpha = easeOutCubic((creationT - 3.0) / 2.0);
     if (groundPetalAlpha > 0.01) {
       for (let i = 0; i < groundPetals.length; i += 1) {
         const gp = groundPetals[i];
@@ -618,11 +708,11 @@ export function createHeartTreeScene(
       }
     }
 
-    // 4. Hundreds of 3D-shaded hearts blooming into a swaying heart-shaped canopy
+    // 4. Hundreds of 3D-shaded hearts blooming into a swaying heart-shaped canopy over 5.5s
     const swayTime = prefersReduced ? 0 : t;
     for (let i = 0; i < canopyHearts.length; i += 1) {
       const h = canopyHearts[i];
-      const localT = (t - h.bloomAt) / 0.58;
+      const localT = (creationT - h.bloomAt * 3.5) / 1.8;
       if (localT <= 0) continue;
       const pop = easeOutBack(localT);
       const swayX = Math.sin(swayTime * 1.15 + h.swayPhase) * h.swayAmp * treeScale * (0.4 + h.depth * 0.6);

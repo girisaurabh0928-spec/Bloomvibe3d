@@ -18,22 +18,22 @@
 :root {
   --bv-bg: #faf7f2;
   --bv-surface: #ffffff;
-  --bv-surface-subtle: #f5f5f4;
-  --bv-nav-bg: rgba(250, 247, 242, 0.88);
-  --bv-border: #e7e5e4;
-  --bv-border-hover: #d6d3d1;
+  --bv-surface-subtle: #f4f1ec;
+  --bv-nav-bg: rgba(250, 247, 242, 0.9);
+  --bv-border: rgba(28, 25, 23, 0.08);
+  --bv-border-hover: rgba(28, 25, 23, 0.16);
   --bv-ink: #1c1917;
   --bv-ink-secondary: #57534e;
   --bv-ink-muted: #78716c;
   --bv-placeholder: #a8a29e;
   --bv-accent: #be123c;
   --bv-btn-primary-bg: #1c1917;
-  --bv-btn-primary-ink: #ffffff;
+  --bv-btn-primary-ink: #faf7f2;
   --bv-btn-primary-hover: #292524;
-  --bv-ad-bg: #f5f5f4;
+  --bv-ad-bg: rgba(255, 255, 255, 0.72);
   --bv-ad-slot-bg: #ffffff;
   --bv-ad-bar-bg: rgba(250, 247, 242, 0.94);
-  --bv-stage-border: #e7e5e4;
+  --bv-stage-border: rgba(28, 25, 23, 0.08);
 }
 
 :root[data-theme="night"] {
@@ -264,6 +264,7 @@
 .font-editorial-italic {
   font-family: var(--font-display);
   font-style: italic;
+  letter-spacing: -0.02em;
 }
 
 .font-mono-code {
@@ -274,16 +275,18 @@
 .glass-surface {
   background: var(--bv-surface);
   border: 1px solid var(--bv-border);
+  box-shadow: none;
 }
 
 .card-surface {
   background: var(--bv-surface);
   border: 1px solid var(--bv-border);
+  box-shadow: none;
 }
 
 .card-3d-aura {
-  background-color: #f5ede6;
-  background-image: radial-gradient(circle at 50% 40%, #fffdfb 0%, #f5ede6 64%, #ede2d8 100%);
+  background-color: #070709;
+  background-image: radial-gradient(circle at 50% 40%, #17151a 0%, #0b0a0e 58%, #070709 100%);
 }
 
 .glass-nav {
@@ -540,7 +543,7 @@
 }
 
 .animate-editorial-hairline {
-  animation: editorialHairlineFill 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: editorialHairlineFill 0.14s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform;
 }
 
@@ -571,6 +574,40 @@
 .animate-ny-title-pulse {
   animation: newYearTitlePulse 2.8s ease-in-out infinite;
   will-change: transform;
+}
+
+@keyframes newYearMaterialize {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.76);
+    filter: blur(8px) brightness(1.8);
+    letter-spacing: 0.24em;
+  }
+  42% {
+    opacity: 0.55;
+    transform: translateY(6px) scale(0.92);
+    filter: blur(3px) brightness(1.35);
+    letter-spacing: 0.1em;
+  }
+  78% {
+    opacity: 0.94;
+    transform: translateY(-2px) scale(1.04);
+    filter: blur(0px) brightness(1.18);
+    letter-spacing: 0em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px) brightness(1);
+    letter-spacing: 0em;
+  }
+}
+
+.animate-ny-materialize {
+  animation:
+    newYearMaterialize 5.5s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    newYearTitlePulse 3.2s ease-in-out 5.5s infinite;
+  will-change: transform, opacity;
 }
 
 .ny-title-shadow {
@@ -714,6 +751,107 @@
   animation: sealDissolve 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes sealShimmerPulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow:
+      0 8px 22px rgba(56, 18, 28, 0.34),
+      0 0 0 rgba(251, 240, 211, 0);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.04);
+    box-shadow:
+      0 8px 26px rgba(56, 18, 28, 0.42),
+      0 0 22px rgba(246, 208, 120, 0.72);
+  }
+}
+
+.animate-seal-shimmer {
+  animation: sealShimmerPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes sealSheenSweep {
+  0% {
+    transform: translateX(-110%) rotate(22deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateX(120%) rotate(22deg);
+    opacity: 0;
+  }
+}
+
+.animate-seal-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 224, 0.85) 50%,
+    transparent 100%
+  );
+  animation: sealSheenSweep 1.35s ease-out forwards;
+}
+
+@keyframes sealCrackLinesDraw {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 0.12;
+  }
+  100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+}
+
+.animate-seal-crack-lines {
+  animation: sealCrackLinesDraw 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sealCrackOpen {
+  0% {
+    transform: translate(-50%, -50%) scale(1.04) rotate(0deg);
+    opacity: 1;
+    filter: brightness(1.3);
+  }
+  42% {
+    transform: translate(-50%, -50%) scale(1.16) rotate(-6deg);
+    opacity: 0.85;
+    filter: brightness(1.5);
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.36) rotate(-14deg);
+    opacity: 0;
+    filter: blur(5px);
+  }
+}
+
+.animate-seal-crack-open {
+  animation: sealCrackOpen 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes letterLineReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(2.5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.animate-letter-line {
+  opacity: 0;
+  animation: letterLineReveal 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes tabEnterGpu {
   from {
     opacity: 0;
@@ -741,14 +879,23 @@
   .skeleton-shimmer,
   .animate-editorial-hairline,
   .animate-ny-title-pulse,
+  .animate-ny-materialize,
   .animate-gold-dust,
   .animate-seal-dissolve,
+  .animate-seal-shimmer,
+  .animate-seal-sheen,
+  .animate-seal-crack-lines,
+  .animate-seal-crack-open,
   .animate-tab-enter {
     animation: none;
   }
+  .animate-ny-materialize,
+  .animate-letter-line,
   .animate-letter-word {
     animation: none;
     opacity: 1;
+    filter: none;
+    transform: none;
   }
   .card-3d,
   .btn-vibe {

@@ -4,6 +4,7 @@ import { MAX_RECIPIENT_NAME_LENGTH, sanitizeRecipientName } from '../data/season
 import { trackEvent } from '../utils/analytics';
 import { canPerformThrottledAction } from '../utils/security';
 import { TRANSLATIONS, type LocaleCode } from '../i18n/translations';
+import { buildShareHeader, buildShareMessage } from '../utils/shareLink';
 
 export interface ActionDockProps {
   recipientName: string;
@@ -39,10 +40,12 @@ export function ActionDock({
 
   const cleanRecipient = useMemo(() => sanitizeRecipientName(recipientName), [recipientName]);
 
-  const fullCopyPayload = useMemo(() => {
-    const prefix = cleanRecipient ? `crafted for ${cleanRecipient} — ` : '';
-    return `${prefix}${shareText}\n${shareUrl}`;
-  }, [cleanRecipient, shareText, shareUrl]);
+  const shareHeader = useMemo(() => buildShareHeader(cleanRecipient), [cleanRecipient]);
+
+  const fullCopyPayload = useMemo(
+    () => buildShareMessage(shareUrl, cleanRecipient),
+    [cleanRecipient, shareUrl],
+  );
 
   const copyToClipboard = useCallback(async () => {
     try {
@@ -81,7 +84,7 @@ export function ActionDock({
       try {
         await navigator.share({
           title: shareTitle,
-          text: cleanRecipient ? `crafted for ${cleanRecipient} — ${shareText}` : shareText,
+          text: shareHeader,
           url: shareUrl,
         });
       } catch {

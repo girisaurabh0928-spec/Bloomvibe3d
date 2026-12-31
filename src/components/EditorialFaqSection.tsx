@@ -19,13 +19,13 @@ export function EditorialFaqSection({ locale }: EditorialFaqSectionProps) {
       id="faq"
       data-testid="editorial-faq-section"
       aria-labelledby="faq-heading"
-      className="section-perf-contain bv-border scroll-mt-24 border-t pt-14"
+      className="section-perf-contain bv-border scroll-mt-24 border-t pt-16"
     >
       <div className="mx-auto max-w-3xl">
-        <div className="mb-8 text-center">
+        <div className="mb-10 text-center">
           <h2
             id="faq-heading"
-            className="font-editorial-italic bv-ink text-balance text-3xl font-normal tracking-[-0.01em] sm:text-4xl"
+            className="font-editorial-italic bv-ink text-balance text-[34px] font-normal tracking-[-0.02em] sm:text-[42px]"
           >
             {copy.heading}
           </h2>
@@ -34,7 +34,7 @@ export function EditorialFaqSection({ locale }: EditorialFaqSectionProps) {
           </p>
         </div>
 
-        <div className="bv-surface bv-border overflow-hidden rounded-[20px] border">
+        <div className="bv-surface bv-border overflow-hidden rounded-[22px] border">
           {copy.items.map((item, idx) => {
             const isOpen = openIndex === idx;
             return (

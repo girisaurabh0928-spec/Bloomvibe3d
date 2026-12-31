@@ -19,6 +19,12 @@ import {
   type AnimatedPetalPivot,
   type VesselStyle,
 } from './botanicalGeometry';
+import {
+  computeOriginStageState,
+  getMagicalOriginConfig,
+  getTemplateOriginIndex,
+} from './magicalOrigins';
+import { buildOriginProp } from './originProps';
 
 export interface BouquetSceneOptions {
   container: HTMLElement;
@@ -170,11 +176,17 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   controls.addEventListener('change', onControlsChange);
   controls.addEventListener('end', onControlsEnd);
 
-  // Airy warm-cream boutique floral studio lighting rig
-  const hemiLight = new THREE.HemisphereLight(0xfffaf5, 0xeadcd4, 1.38);
+  // Per-origin curated lighting mood (8 distinct visual atmospheres)
+  const originIndex = getTemplateOriginIndex(template.id);
+  const originConfig = getMagicalOriginConfig(originIndex);
+  const hemiLight = new THREE.HemisphereLight(
+    originConfig.hemiSky,
+    originConfig.hemiGround,
+    originConfig.hemiIntensity,
+  );
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xfff6eb, 1.95);
+  const keyLight = new THREE.DirectionalLight(originConfig.keyColor, originConfig.keyIntensity);
   keyLight.position.set(4.0, 6.2, 5.2);
   if (!isSoftwareGl && !isLowTier) {
     keyLight.castShadow = true;
@@ -188,7 +200,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   }
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0xf6d5d8, 0.92);
+  const rimLight = new THREE.DirectionalLight(originConfig.rimColor, originConfig.rimIntensity);
   rimLight.position.set(-4.2, 3.8, -3.4);
   scene.add(rimLight);
 
@@ -214,11 +226,13 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   stageGroup.position.y = -1.16;
   scene.add(stageGroup);
 
-  // Seamless dark radial spotlight studio floor (ZERO hard horizon disc edge!)
+  // Seamless radial floor tint tailored to the active magical origin
   const floorGeo = new THREE.PlaneGeometry(7.2, 7.2);
   const floorMat = new THREE.MeshBasicMaterial({
     map: textures.studioFloor,
+    color: originConfig.floorTint,
     transparent: true,
+    opacity: originConfig.theme === 'dark' ? 0.55 : 0.9,
     depthWrite: false,
   });
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
@@ -231,13 +245,23 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
   const shadowMat = new THREE.MeshBasicMaterial({
     map: textures.contactShadow,
     transparent: true,
-    opacity: 0.85,
+    opacity: originConfig.theme === 'dark' ? 0.5 : 0.85,
     depthWrite: false,
   });
   const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.008;
   stageGroup.add(contactShadow);
+
+  // Distinct 5.5s magical origin stage prop (book, bell jar, constellation, ripples, origami, ribbon, fireflies, vortex)
+  const originProp = buildOriginProp(
+    originIndex,
+    textures,
+    originConfig.accentHex,
+    originConfig.secondaryHex,
+    compact,
+  );
+  stageGroup.add(originProp.group);
 
   // Root bouquet group for gentle organic wind-sway breathing
   const bouquetRoot = new THREE.Group();
@@ -400,6 +424,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     mesh: THREE.Mesh;
     head: THREE.Group;
     leafMeshes: THREE.Mesh[];
+    baseHeadPos: THREE.Vector3;
     delay: number;
   }> = [];
   const allPetals: AnimatedPetalPivot[] = [];
@@ -496,11 +521,10 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       petalCount: template.petalCount,
       heroIndex: idx,
     });
-    headResult.group.position.set(
-      template.flowerType === 'heart' && idx === 0 ? 0.54 : spec.x,
-      template.flowerType === 'heart' && idx === 0 ? 2.02 : spec.y,
-      template.flowerType === 'heart' && idx === 0 ? 0.44 : spec.z,
-    );
+    const hx = template.flowerType === 'heart' && idx === 0 ? 0.54 : spec.x;
+    const hy = template.flowerType === 'heart' && idx === 0 ? 2.02 : spec.y;
+    const hz = template.flowerType === 'heart' && idx === 0 ? 0.44 : spec.z;
+    headResult.group.position.set(hx, hy, hz);
     headResult.group.rotation.set(spec.tiltX, idx * 0.85, spec.tiltZ);
     bouquetRoot.add(headResult.group);
 
@@ -509,7 +533,8 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       mesh: stemMesh,
       head: headResult.group,
       leafMeshes,
-      delay: idx * 0.07,
+      baseHeadPos: new THREE.Vector3(hx, hy, hz),
+      delay: idx * 0.08,
     });
   });
 
@@ -665,43 +690,54 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
     }
   };
 
+  const _tmpHeadPos = new THREE.Vector3();
+
   const renderOnce = (now: number) => {
     const elapsed = prefersReduced ? 6.2 : (now - startTime) / 1000;
-    const phase: 'stems' | 'petals' | 'sway' =
-      elapsed < 2.0 ? 'stems' : elapsed < 4.5 ? 'petals' : 'sway';
+    const originState = computeOriginStageState(originIndex, elapsed);
+    const phase = originState.phase;
     if (phase !== lastPhase) {
       lastPhase = phase;
       options.onPhaseChange?.(phase);
     }
 
-    const stemGlobal = easeOutCubic(elapsed / 2.0);
+    originProp.update(elapsed, originState);
+
+    const riseFactor = originProp.getBouquetRise ? originProp.getBouquetRise(originState) : 1;
+    const stemGlobal = originState.stemProgress;
+    // Scale the whole bouquet container subtly on entry so the wrap/vase never appears empty
+    const rootRise = 0.2 + riseFactor * 0.8;
+    bouquetRoot.scale.setScalar(rootRise);
     for (let i = 0; i < stemEntries.length; i += 1) {
       const entry = stemEntries[i];
-      const lp = easeOutCubic((elapsed - entry.delay) / 1.85);
-      entry.mesh.visible = lp > 0.12;
-      entry.mesh.scale.setScalar(Math.max(0.01, lp));
-      entry.head.visible = lp > 0.35;
-      const headScale = easeOutBack((elapsed - 0.8 - entry.delay) / 1.65);
+      const lp = easeOutCubic((elapsed - 0.15 - entry.delay) / 2.25);
+      entry.mesh.visible = lp > 0.06;
+      entry.mesh.scale.set(1, Math.max(0.08, lp), 1);
+      entry.head.visible = lp > 0.18;
+      const headScale = easeOutBack((elapsed - 0.85 - entry.delay) / 2.15);
       entry.head.scale.setScalar(
-        Math.max(0.01, headScale) *
+        Math.max(0.08, headScale) *
           (stemSpecs[i]?.scale ?? 1) *
           (template.flowerType === 'heart' ? 0.56 : 1),
       );
+      _tmpHeadPos.copy(entry.baseHeadPos);
+      originProp.applyHeadOffset?.(i, stemEntries.length, originState, _tmpHeadPos);
+      entry.head.position.copy(_tmpHeadPos);
       for (let li = 0; li < entry.leafMeshes.length; li += 1) {
-        const leafP = easeOutCubic((elapsed - 0.45 - entry.delay - li * 0.1) / 1.2);
-        entry.leafMeshes[li].scale.setScalar(Math.max(0.01, leafP * 0.72));
+        const leafP = easeOutCubic((elapsed - 0.55 - entry.delay - li * 0.1) / 1.7);
+        entry.leafMeshes[li].scale.setScalar(Math.max(0.05, leafP * 0.72));
       }
     }
 
     for (let i = 0; i < allPetals.length; i += 1) {
       const p = allPetals[i];
-      const openT = easeOutCubic((elapsed - 1.4 - p.delay) / 2.35);
-      const breathe = elapsed > 3.6 ? Math.sin(elapsed * 1.35 + p.phaseOffset) * 0.025 : 0;
+      const openT = easeOutCubic((elapsed - 1.95 - p.delay * 1.15) / 2.85);
+      const breathe = elapsed > 5.0 ? Math.sin(elapsed * 1.35 + p.phaseOffset) * 0.025 : 0;
       p.pivot.rotation.x = p.closedTilt + (p.openTilt - p.closedTilt) * openT + breathe;
     }
 
     if (heartMesh) {
-      const hBloom = easeOutBack((elapsed - 0.8) / 1.8);
+      const hBloom = easeOutBack((elapsed - 1.45) / 2.35) * riseFactor;
       const pulse = 1 + Math.sin(elapsed * 2.2) * 0.036;
       heartMesh.scale.setScalar(Math.max(0.01, hBloom) * 0.84 * pulse);
       heartMesh.rotation.y = Math.sin(elapsed * 0.6) * 0.25;
@@ -948,6 +984,7 @@ export function createBouquetScene(options: BouquetSceneOptions): BouquetSceneCo
       particleMat.dispose();
       for (const d of localDisposables) d.dispose();
       for (const d of coutureWrap.disposables) d.dispose();
+      originProp.dispose();
       composerTarget?.dispose();
       composer?.dispose();
       scene.clear();

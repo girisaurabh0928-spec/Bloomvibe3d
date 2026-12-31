@@ -112,7 +112,7 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationCopy> = {
   en: {
     tabs: {
       bouquet: 'Bouquet',
-      heartTree: 'Heart Tree',
+      heartTree: 'Birthday',
       newYear2027: '2027',
       note: 'Note',
     },
@@ -125,7 +125,7 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationCopy> = {
     },
     dock: {
       placeholder: "Recipient's name...",
-      share: 'Share Link',
+      share: 'Send Link',
       copied: 'Copied',
       copyAria: 'Copy personalized share link',
     },

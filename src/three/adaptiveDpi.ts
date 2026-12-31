@@ -1,16 +1,24 @@
 /**
  * Dynamic Hardware-Aware & Live-FPS Adaptive Performance Scaling controller.
  *
- * - High-end devices (>4 cores & >4GB RAM): crisp DPR (1.5; 1.35 in scroll motion) with 100% particle density.
- * - Budget/low-RAM devices (<=4 cores or <=4GB RAM) or sustained live FPS drops (<48 FPS):
- *   scales WebGL/2D pixelRatio to 1.15 (1.1 in scroll motion) and caps particles to 65% (0.65).
+ * - High-end devices (>4 cores & >4GB RAM, fast network, healthy battery): crisp DPR (1.5; 1.35 in scroll motion) with 100% particle density.
+ * - Budget/low-RAM devices (<=4 cores or <=4GB RAM), slow connections (2g/3g/saveData),
+ *   low battery (<=20% unplugged), or sustained live FPS drops (<48 FPS):
+ *   scales WebGL/2D pixelRatio to 1.15 (1.0 in scroll motion) and reduces particles by 45% (0.55).
  */
 
 export type PerformanceTier = 'high' | 'budget';
 
+export interface NetworkConnectionSpec {
+  effectiveType?: string;
+  saveData?: boolean;
+}
+
 export interface HardwareSpec {
   hardwareConcurrency?: number;
   deviceMemory?: number;
+  slowNetwork?: boolean;
+  lowBattery?: boolean;
 }
 
 export type AdaptiveListener = (inMotion: boolean, dpr: number, tier: PerformanceTier) => void;
@@ -21,8 +29,27 @@ const RECOVERY_FPS_THRESHOLD = 57;
 const MIN_SAMPLES_DOWNGRADE = 24;
 const MIN_SAMPLES_RECOVERY = 45;
 const DOWNGRADE_COOLDOWN_MS = 12000;
+const LOW_BATTERY_THRESHOLD = 0.2;
+
+export function isSlowNetwork(connection?: NetworkConnectionSpec | null): boolean {
+  if (!connection) return false;
+  if (connection.saveData === true) return true;
+  const eff = typeof connection.effectiveType === 'string'
+    ? connection.effectiveType.trim().toLowerCase()
+    : '';
+  return eff === 'slow-2g' || eff === '2g' || eff === '3g';
+}
+
+export function isSlowConnection(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { connection?: NetworkConnectionSpec };
+  return isSlowNetwork(nav.connection);
+}
 
 export function computeHardwareTier(spec: HardwareSpec): PerformanceTier {
+  if (spec.slowNetwork === true || spec.lowBattery === true) {
+    return 'budget';
+  }
   const cores =
     typeof spec.hardwareConcurrency === 'number' &&
     Number.isFinite(spec.hardwareConcurrency) &&
@@ -46,13 +73,13 @@ export function computeTargetDpr(
 ): number {
   const safeDpr = Math.max(1, Number.isFinite(deviceDpr) ? deviceDpr : 1);
   if (tier === 'budget') {
-    return Math.min(safeDpr, inMotion ? 1.1 : 1.15);
+    return Math.min(safeDpr, inMotion ? 1.0 : 1.15);
   }
   return Math.min(safeDpr, inMotion ? 1.35 : 1.5);
 }
 
 export function computeParticleFactor(tier: PerformanceTier): number {
-  return tier === 'budget' ? 0.65 : 1.0;
+  return tier === 'budget' ? 0.55 : 1.0;
 }
 
 export function detectLowTierDevice(): boolean {
@@ -61,6 +88,7 @@ export function detectLowTierDevice(): boolean {
     computeHardwareTier({
       hardwareConcurrency: navigator.hardwareConcurrency,
       deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory,
+      slowNetwork: isSlowConnection(),
     }) === 'budget'
   );
 }
@@ -124,6 +152,7 @@ export class FpsAdaptiveMonitor {
 
 class AdaptiveDpiController {
   private inMotion = false;
+  private lowBattery = false;
   private idleTimer: number | null = null;
   private listeners = new Set<AdaptiveListener>();
   private attached = false;
@@ -140,6 +169,33 @@ class AdaptiveDpiController {
     window.addEventListener('scroll', onActivity, { passive: true });
     window.addEventListener('wheel', onActivity, { passive: true });
     window.addEventListener('touchmove', onActivity, { passive: true });
+
+    const nav = navigator as Navigator & {
+      getBattery?: () => Promise<{
+        level: number;
+        charging: boolean;
+        addEventListener?: (type: string, listener: () => void) => void;
+      }>;
+    };
+    if (typeof nav.getBattery === 'function') {
+      void nav
+        .getBattery()
+        .then((battery) => {
+          const syncBattery = () => {
+            const nextLow = !battery.charging && battery.level <= LOW_BATTERY_THRESHOLD;
+            if (nextLow !== this.lowBattery) {
+              this.lowBattery = nextLow;
+              this.notify();
+            }
+          };
+          syncBattery();
+          battery.addEventListener?.('levelchange', syncBattery);
+          battery.addEventListener?.('chargingchange', syncBattery);
+        })
+        .catch(() => {
+          // Ignore unsupported/restricted Battery API implementations
+        });
+    }
   }
 
   public markMotion() {
@@ -168,6 +224,8 @@ class AdaptiveDpiController {
     return computeHardwareTier({
       hardwareConcurrency: navigator.hardwareConcurrency,
       deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory,
+      slowNetwork: isSlowConnection(),
+      lowBattery: this.lowBattery,
     });
   }
 
@@ -193,7 +251,8 @@ class AdaptiveDpiController {
   public getTargetDpr(isSoftwareGl = false): number {
     if (isSoftwareGl) return 1;
     const base = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    return computeTargetDpr(base, this.getTier(), this.inMotion);
+    const target = computeTargetDpr(base, this.getTier(), this.inMotion);
+    return this.isMobileViewport() ? Math.min(target, 1.25) : target;
   }
 
   public reportFrame(dtSec: number, nowMs = performance.now()) {

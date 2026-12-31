@@ -32,18 +32,18 @@
     </script>
     <title>BloomVibe — Living 3D Moments</title>
     <meta name="description" content="Minimalist interactive 3D rose bouquet, blooming heart tree, 2027 fireworks, and midnight note. Share personalized links with zero signup." />
-    <meta property="og:title" content="made this for you." />
-    <meta property="og:description" content="tap to open a living 3D moment on BloomVibe." />
+    <meta property="og:title" content="A Special 3D Surprise For You ✨" />
+    <meta property="og:description" content="Tap to open your interactive 3D gift & note" />
     <meta property="og:site_name" content="BloomVibe3D" />
     <meta property="og:image" content="/og-gift-box.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="made this for you — bloomvibe3d" />
+    <meta property="og:image:alt" content="A Special 3D Surprise For You — BloomVibe3D" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="made this for you." />
-    <meta name="twitter:description" content="open your interactive 3d moment on bloomvibe3d." />
+    <meta name="twitter:title" content="A Special 3D Surprise For You ✨" />
+    <meta name="twitter:description" content="Tap to open your interactive 3D gift & note" />
     <meta name="twitter:image" content="/og-gift-box.jpg" />
     <link rel="alternate" hreflang="en" href="https://bloomvibe3d.app/" />
     <link rel="alternate" hreflang="es" href="https://bloomvibe3d.app/es" />
@@ -170,6 +170,8 @@
       html,body,#root{margin:0;padding:0;min-height:100vh;min-height:100dvh;background-color:#FAF7F2;color:#1C1917;font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-0.015em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
       body{overflow-x:hidden;background-color:#FAF7F2}
       header{min-height:56px}
+      button,a,[role="button"],[role="tab"]{touch-action:manipulation}
+      canvas{touch-action:pan-y}
     </style>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -207,12 +209,12 @@
           if (typeof window.requestIdleCallback === 'function') {
             window.requestIdleCallback(
               function () {
-                window.setTimeout(loadDeferredThirdParty, 150);
+                window.setTimeout(loadDeferredThirdParty, 250);
               },
-              { timeout: 600 },
+              { timeout: 800 },
             );
           } else {
-            window.setTimeout(loadDeferredThirdParty, 150);
+            window.setTimeout(loadDeferredThirdParty, 250);
           }
         });
       })();

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { isSlowConnection } from '../three/adaptiveDpi';
 
 interface EditorialPreloaderProps {
   onComplete?: () => void;
 }
 
 /**
- * Minimalist warm-ivory editorial curtain with the italic serif BloomVibe wordmark,
- * tiny rose-crimson accent dot, and a razor-thin 1.5px hairline progress bar gliding
- * smoothly across in 0.7s before dissolving into the main experience.
+ * Ultra-fast warm-ivory editorial transition (< 0.2s total on fast networks)
+ * with instant 0ms bypass on slow connections (2g/3g/saveData) so visitors
+ * never wait on a loading screen.
  */
 export function EditorialPreloader({ onComplete }: EditorialPreloaderProps) {
   const [fading, setFading] = useState(false);
@@ -15,12 +16,17 @@ export function EditorialPreloader({ onComplete }: EditorialPreloaderProps) {
   onCompleteRef.current = onComplete;
 
   useEffect(() => {
+    if (isSlowConnection()) {
+      onCompleteRef.current?.();
+      return undefined;
+    }
+
     const fadeTimer = window.setTimeout(() => {
       setFading(true);
-    }, 700);
+    }, 90);
     const doneTimer = window.setTimeout(() => {
       onCompleteRef.current?.();
-    }, 1050);
+    }, 185);
 
     return () => {
       window.clearTimeout(fadeTimer);
@@ -28,11 +34,15 @@ export function EditorialPreloader({ onComplete }: EditorialPreloaderProps) {
     };
   }, []);
 
+  if (typeof navigator !== 'undefined' && isSlowConnection()) {
+    return null;
+  }
+
   return (
     <div
       data-testid="global-startup-preloader"
       aria-hidden="true"
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#FAF7F2] transition-opacity duration-[350ms] ease-out ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#FAF7F2] transition-opacity duration-[95ms] ease-out ${
         fading ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >

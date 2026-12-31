@@ -13,6 +13,7 @@ import { Bouquet3DViewport } from './Bouquet3DViewport';
 import { BloomingHeartTreeCanvas } from './BloomingHeartTreeCanvas';
 import { MinimalOccasion3DViewport } from './MinimalOccasion3DViewport';
 import { MidnightCareLetterExperience } from './MidnightCareLetterExperience';
+import { buildShortShareUrl } from '../utils/shareLink';
 import { ActionDock } from './ActionDock';
 import { TemplateCard } from './TemplateCard';
 import { MediumRectAdCard } from './AdsterraUnits';
@@ -29,7 +30,7 @@ const MiniGamesSection = lazy(() =>
 );
 
 const MAX_MOUNTED_CARDS = 6;
-const CARD_ROW_STRIDE_PX = 442;
+const CARD_ROW_STRIDE_PX = 496;
 
 function getGridColumns(width: number): number {
   if (width >= 1280) return 4;
@@ -131,17 +132,12 @@ export function BouquetsTabSection({
   const quickShareUrl = useMemo(() => {
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://bloomvibe3d.app';
-    const route = activeMood?.route ?? '/';
-    const params = new URLSearchParams();
     const cleanTo = sanitizeRecipientName(recipientName);
-    if (cleanTo) params.set('to', cleanTo);
-    if (activeMood) {
-      params.set('t', activeMood.templateId);
-      params.set('msg', activeMood.presetMessage);
-    }
-    const qs = params.toString();
-    return qs ? `${origin}${route}?${qs}` : `${origin}${route}`;
-  }, [activeMood, recipientName]);
+    const tplId = activeMood?.templateId ?? heroTemplate.id;
+    return buildShortShareUrl(origin, tplId, '/', {
+      toName: cleanTo || undefined,
+    });
+  }, [activeMood, heroTemplate.id, recipientName]);
 
   const filteredTemplates = useMemo(
     () => filterTemplates(TEMPLATES, query, activeCategory),
@@ -179,7 +175,7 @@ export function BouquetsTabSection({
 
       const rect = gridEl.getBoundingClientRect();
       const firstCard = gridEl.querySelector('article');
-      const measuredStride = firstCard ? firstCard.offsetHeight + 16 : CARD_ROW_STRIDE_PX;
+      const measuredStride = firstCard ? firstCard.offsetHeight + 32 : CARD_ROW_STRIDE_PX;
       setRowStride((prev) => (Math.abs(prev - measuredStride) >= 2 ? measuredStride : prev));
 
       const totalRows = Math.max(1, Math.ceil(filteredTemplates.length / cols));
@@ -221,12 +217,27 @@ export function BouquetsTabSection({
 
   return (
     <div className="contents">
-      {/* Center Hero Stage — frameless hairline canvas taking center stage */}
+      {/* Center Hero Stage — luxury editorial headline above obsidian showcase */}
       <section
         id="studio-preview"
         data-testid="hero-showcase-section"
-        className="contain-layout-paint pb-4 pt-1 sm:pb-5"
+        className="contain-layout-paint pb-6 pt-0 sm:pb-8"
       >
+        <div className="mb-3.5 text-center sm:mb-4">
+          <h1
+            data-testid="editorial-hero-heading"
+            className="font-editorial-italic bv-ink text-balance text-[32px] font-normal leading-[1.06] tracking-[-0.02em] sm:text-[44px]"
+          >
+            {recipientName.trim()
+              ? `Curated for ${recipientName.trim()}`
+              : isHeartTreeHero
+                ? 'A living birthday wish'
+                : isNoteHero
+                  ? 'A quiet note, sealed'
+                  : 'Send a living bouquet'}
+          </h1>
+        </div>
+
         <div className="relative">
           {/* Keep-Alive 3D Bouquet WebGL canvas: stays warm in VRAM with paused rAF when Note / Heart Tree / 2027 is active */}
           <div
@@ -245,7 +256,7 @@ export function BouquetsTabSection({
               initialElapsed={0}
               paused={paused || !isBouquetHero}
               onFirstFrameReady={onHeroReady}
-              viewportClassName="h-[52dvh] min-h-[320px] sm:h-[60dvh]"
+              viewportClassName="h-[44dvh] min-h-[260px] sm:h-[48dvh] sm:max-h-[384px]"
             />
           </div>
 
@@ -255,7 +266,7 @@ export function BouquetsTabSection({
                 craftedForName={recipientName.trim() || undefined}
                 paused={paused}
                 onFirstFrameReady={onHeroReady}
-                viewportClassName="h-[52dvh] min-h-[320px] sm:h-[60dvh]"
+                viewportClassName="h-[44dvh] min-h-[260px] sm:h-[48dvh] sm:max-h-[384px]"
               />
             </div>
           )}
@@ -272,6 +283,7 @@ export function BouquetsTabSection({
                 paused={paused}
                 onFirstFrameReady={onHeroReady}
                 onTriggerVibe={onTriggerVibe}
+                viewportClassName="h-[520px] sm:h-[566px]"
               />
             </div>
           )}
@@ -310,7 +322,7 @@ export function BouquetsTabSection({
                   onTriggerVibe(e, 1.04);
                   onSelectMood(mood.id);
                 }}
-                className={`btn-vibe min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium transition-all ${
+                className={`btn-vibe min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-4 text-[13px] font-medium tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   isSelected
                     ? 'bv-btn-primary border-transparent'
                     : 'bv-btn-outline'
@@ -323,23 +335,17 @@ export function BouquetsTabSection({
         </div>
       </section>
 
-      {/* Subtle collection discovery below the fold */}
-      <section id="templates" className="bv-border scroll-mt-20 border-t pt-14">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      {/* Luxury gallery discovery below the fold */}
+      <section id="templates" className="bv-border scroll-mt-20 border-t pt-16">
+        <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="font-editorial-italic bv-ink text-3xl font-normal tracking-[-0.01em] sm:text-4xl">
+            <h2 className="font-editorial-italic bv-ink text-[34px] font-normal leading-[1.1] tracking-[-0.02em] sm:text-[44px]">
               Explore the collection
             </h2>
-            <p className="bv-ink-secondary mt-1 text-xs sm:text-sm">
-              131 interactive keepsakes crafted to share in one tap.
+            <p className="bv-ink-secondary mt-2 text-xs sm:text-sm">
+              Interactive botanical keepsakes, crafted to share in one quiet tap.
             </p>
           </div>
-          <span
-            data-testid="template-count"
-            className="font-mono-code bv-ink-muted shrink-0 text-[11px]"
-          >
-            {filteredTemplates.length} / {TEMPLATES.length}
-          </span>
         </div>
 
         {/* Minimal inline search bar */}
@@ -403,11 +409,11 @@ export function BouquetsTabSection({
           )}
         </div>
 
-        {/* Clean Stone/Charcoal Category Filter Pills */}
+        {/* Clean Silicon Valley Category Pills (no counts) */}
         <div
           role="tablist"
           aria-label="Template categories"
-          className="no-scrollbar -mx-4 mb-6 flex gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+          className="no-scrollbar -mx-4 mb-8 flex gap-2 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
         >
           <button
             type="button"
@@ -417,13 +423,13 @@ export function BouquetsTabSection({
               onTriggerVibe(e, 1);
               onCategoryChange('all');
             }}
-            className={`btn-vibe min-h-[30px] shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium ${
+            className={`btn-vibe min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
               activeCategory === 'all'
-                ? 'bv-btn-primary'
+                ? 'bv-btn-primary border border-transparent'
                 : 'bv-btn-outline border'
             }`}
           >
-            All ({TEMPLATES.length})
+            All
           </button>
 
           {CATEGORIES.map((cat) => (
@@ -436,38 +442,35 @@ export function BouquetsTabSection({
                 onTriggerVibe(e, 1.02);
                 onCategoryChange(cat.id);
               }}
-              className={`btn-vibe min-h-[30px] shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium ${
+              className={`btn-vibe min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-4 py-1 text-[13px] font-medium tracking-[-0.01em] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                 activeCategory === cat.id
-                  ? 'bv-btn-primary'
+                  ? 'bv-btn-primary border border-transparent'
                   : 'bv-btn-outline border'
               }`}
             >
-              {cat.shortLabel} ({cat.count})
+              {cat.shortLabel}
             </button>
           ))}
         </div>
 
         {(activeCategory !== 'all' || query) && (
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <p className="bv-ink text-sm font-medium">
+          <div className="mb-6">
+            <h3 className="font-editorial-italic bv-ink text-2xl font-normal tracking-[-0.02em]">
               {activeCategory === 'all'
-                ? `Matches for "${query}"`
+                ? `Selected for "${query}"`
                 : CATEGORIES.find((c) => c.id === activeCategory)?.label}
-            </p>
-            <p className="font-mono-code bv-ink-muted text-[11px]">
-              {filteredTemplates.length} results
-            </p>
+            </h3>
           </div>
         )}
 
         {/* Template Grid (1 col mobile, 2 col tablet, 3 col laptop, 4 col wide desktop) */}
         {filteredTemplates.length === 0 ? (
-          <div className="glass-surface rounded-[20px] px-6 py-14 text-center">
-            <p className="font-editorial-italic bv-ink text-2xl font-normal">
-              No templates matched &ldquo;{query}&rdquo;
+          <div className="glass-surface rounded-[22px] px-6 py-14 text-center">
+            <p className="font-editorial-italic bv-ink text-2xl font-normal tracking-[-0.02em]">
+              No keepsakes matched &ldquo;{query}&rdquo;
             </p>
             <p className="bv-ink-secondary mt-2 text-sm">
-              Try searching a number like 1, 2, 5, 12, or a keyword like Rose, Sakura, or Sorry.
+              Try searching a keyword like Rose, Sakura, Peony, or Sorry.
             </p>
             <button
               type="button"
@@ -476,9 +479,9 @@ export function BouquetsTabSection({
                 onQueryChange('');
                 onCategoryChange('all');
               }}
-              className="btn-vibe bv-btn-primary mt-5 min-h-[40px] rounded-full px-5 text-xs font-medium"
+              className="btn-vibe bv-btn-primary mt-5 min-h-[40px] rounded-full px-5 text-[13px] font-medium transition-all duration-200"
             >
-              Show All 131 Templates
+              View Full Collection
             </button>
           </div>
         ) : (
@@ -486,7 +489,7 @@ export function BouquetsTabSection({
             {topSpacerHeight > 0 && (
               <div aria-hidden="true" style={{ height: `${topSpacerHeight}px` }} />
             )}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {renderedTemplates.map((template) => (
                 <TemplateCard
                   key={template.id}
@@ -500,7 +503,7 @@ export function BouquetsTabSection({
             {bottomSpacerHeight > 0 && (
               <div aria-hidden="true" style={{ height: `${bottomSpacerHeight}px` }} />
             )}
-            <div className="space-y-4 py-4">
+            <div className="py-6">
               <MediumRectAdCard />
             </div>
           </div>
@@ -546,9 +549,9 @@ export function BouquetsTabSection({
       </Suspense>
 
       {/* 10-Step Engagement Funnel Section */}
-      <section id="how-it-works" className="section-perf-contain bv-border scroll-mt-24 border-t pt-14">
-        <div className="mb-8 text-center">
-          <h2 className="font-editorial-italic bv-ink text-balance text-3xl font-normal tracking-[-0.01em] sm:text-4xl">
+      <section id="how-it-works" className="section-perf-contain bv-border scroll-mt-24 border-t pt-16">
+        <div className="mb-10 text-center">
+          <h2 className="font-editorial-italic bv-ink text-balance text-[34px] font-normal tracking-[-0.02em] sm:text-[42px]">
             How it works
           </h2>
           <p className="bv-ink-secondary mx-auto mt-2 max-w-xl text-sm">
@@ -556,12 +559,12 @@ export function BouquetsTabSection({
           </p>
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div className="glass-surface contain-layout-paint rounded-[20px] p-6">
-            <h3 className="bv-ink text-sm font-medium tracking-[-0.01em]">
-              Sender (01–05)
+        <div className="grid gap-8 lg:grid-cols-2">
+          <div className="glass-surface contain-layout-paint rounded-[22px] p-7">
+            <h3 className="font-editorial-italic bv-ink text-xl font-normal tracking-[-0.02em]">
+              Sender
             </h3>
-            <ol className="mt-4 space-y-3">
+            <ol className="mt-5 space-y-3">
               {SENDER_STEPS.map((label, i) => {
                 const stepNum = i + 1;
                 const active = senderStep >= stepNum;
@@ -586,9 +589,9 @@ export function BouquetsTabSection({
             </ol>
           </div>
 
-          <div className="glass-surface contain-layout-paint rounded-[20px] p-6">
-            <h3 className="bv-ink text-sm font-medium tracking-[-0.01em]">
-              Receiver (06–10)
+          <div className="glass-surface contain-layout-paint rounded-[22px] p-7">
+            <h3 className="font-editorial-italic bv-ink text-xl font-normal tracking-[-0.02em]">
+              Receiver
             </h3>
             <ol className="mt-4 space-y-3">
               {RECEIVER_STEPS.map((label, i) => {

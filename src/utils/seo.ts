@@ -119,10 +119,20 @@ export function applyRouteSeo({
   document.title = title;
 
   upsertMeta('meta[name="description"]', 'name', 'description', description);
-  upsertMeta('meta[property="og:title"]', 'property', 'og:title', title);
-  upsertMeta('meta[property="og:description"]', 'property', 'og:description', description);
-  upsertMeta('meta[name="twitter:title"]', 'name', 'twitter:title', title);
-  upsertMeta('meta[name="twitter:description"]', 'name', 'twitter:description', description);
+  upsertMeta('meta[property="og:title"]', 'property', 'og:title', 'A Special 3D Surprise For You ✨');
+  upsertMeta(
+    'meta[property="og:description"]',
+    'property',
+    'og:description',
+    'Tap to open your interactive 3D gift & note',
+  );
+  upsertMeta('meta[name="twitter:title"]', 'name', 'twitter:title', 'A Special 3D Surprise For You ✨');
+  upsertMeta(
+    'meta[name="twitter:description"]',
+    'name',
+    'twitter:description',
+    'Tap to open your interactive 3D gift & note',
+  );
 
   if (typeof window !== 'undefined') {
     const localizedRoute = buildLocalizedPath(route, locale);

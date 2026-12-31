@@ -749,6 +749,7 @@ export function createNewYear2027DroneScene(
   let showTime = 0;
   let flareWhistled = false;
   let detonated = false;
+  let firedStageBursts = 0;
   let shockRingAge = -1;
   let autoSalvoCooldown = 0.25;
   let emberEmitCooldown = 0;
@@ -881,11 +882,12 @@ export function createNewYear2027DroneScene(
     showTime = 0;
     flareWhistled = false;
     detonated = false;
+    firedStageBursts = 0;
     shockRingAge = -1;
     ringMat.opacity = 0;
     titleGroup.visible = false;
-    titleReflMat.opacity = 0.28;
-    oceanUniforms.uTitleGlow.value = 0.85;
+    titleReflMat.opacity = 0.08;
+    oceanUniforms.uTitleGlow.value = 0.25;
     autoSalvoCooldown = 0.55;
     if (reducedMotion) {
       showTime = 4.2;
@@ -1023,13 +1025,13 @@ export function createNewYear2027DroneScene(
     // ------------------------------------------------------------------
     // Choreographed Grand Finale Sequence
     // ------------------------------------------------------------------
-    // 0.0s – 2.0s: Single massive golden flare streaks high with swirling helix of gold dust
-    if (showTime < 2.0 && !detonated) {
+    // 0.0s – 5.5s: Golden spark trails streak high with swirling helix of gold dust
+    if (showTime < 5.5 && !detonated) {
       if (!flareWhistled) {
         flareWhistled = true;
         callbacks.onFlareWhistle?.();
       }
-      const p = showTime / 2.0;
+      const p = showTime / 5.5;
       const easeOut = 1 - Math.pow(1 - p, 2.2);
       const flareY = 0.2 + easeOut * 19.3;
       const helixAngle = showTime * 19.0;
@@ -1057,14 +1059,30 @@ export function createNewYear2027DroneScene(
         );
       }
 
+      // Staggered layered sky firework bursts during the 5.5s golden spark ascent
+      if (firedStageBursts === 0 && showTime >= 1.2) {
+        firedStageBursts = 1;
+        triggerBurst(-11.5, 16.5, -26, 'willow', 1.15);
+      } else if (firedStageBursts === 1 && showTime >= 2.45) {
+        firedStageBursts = 2;
+        triggerBurst(12.0, 18.0, -25, 'chrysanthemum', 1.2);
+      } else if (firedStageBursts === 2 && showTime >= 3.7) {
+        firedStageBursts = 3;
+        triggerBurst(-7.5, 21.0, -27, 'diamond', 1.15);
+        triggerBurst(8.0, 19.8, -26, 'willow', 1.1);
+      } else if (firedStageBursts === 3 && showTime >= 4.75) {
+        firedStageBursts = 4;
+        triggerBurst(0, 21.8, -26, 'chrysanthemum', 1.3);
+      }
+
       // Dynamic water glow tracks the ascending flare
       burstLights[0].pos.set(0, flareY, -24);
       burstLights[0].color.set('#FFE599');
-      burstLights[0].strength = 0.65 + p * 0.55;
+      burstLights[0].strength = 0.65 + p * 0.65;
     }
 
-    // 2.0s: The Colossal Detonation!
-    if (showTime >= 2.0 && !detonated) {
+    // 5.5s: The Colossal Detonation!
+    if (showTime >= 5.5 && !detonated) {
       triggerColossalDetonation();
     }
 
@@ -1081,13 +1099,13 @@ export function createNewYear2027DroneScene(
       }
     }
 
-    // Keep crisp golden reflection column across ocean shader; foreground DOM text handles pulsing 2027 headline above z-[5] fireworks
+    // Golden reflection column swells across the reflective water over 5.5s as title materializes
     {
-      const rp = Math.min(1, showTime / 0.75);
-      const easeBack = 1 - Math.pow(1 - rp, 3);
+      const rp = Math.min(1, showTime / 5.5);
+      const easeBack = 1 - Math.pow(1 - rp, 2.4);
       titleGroup.visible = false;
-      titleReflMat.opacity = 0.28 + 0.08 * easeBack;
-      oceanUniforms.uTitleGlow.value = 0.85 + 0.15 * easeBack;
+      titleReflMat.opacity = 0.08 + 0.34 * easeBack;
+      oceanUniforms.uTitleGlow.value = 0.28 + 0.85 * easeBack;
     }
 
     // Hold-to-fire rapid-fire rhythmic "Finale Volley" rockets

@@ -29,7 +29,7 @@ export function AboutFounderSection({
         <div className="mb-8 text-center">
           <h2
             id="about-founder-heading"
-            className="font-editorial-italic bv-ink text-balance text-3xl font-normal tracking-[-0.01em] sm:text-4xl"
+            className="font-editorial-italic bv-ink text-balance text-[34px] font-normal tracking-[-0.02em] sm:text-[42px]"
           >
             {copy.heading}
           </h2>
@@ -38,7 +38,7 @@ export function AboutFounderSection({
           </p>
         </div>
 
-        <article className="bv-surface bv-border rounded-[20px] border p-6 sm:p-8">
+        <article className="bv-surface bv-border rounded-[22px] border p-6 sm:p-8">
           <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
             {/* Circular Editorial Portrait Placeholder with SG Monogram */}
             <div
@@ -83,7 +83,7 @@ export function AboutFounderSection({
                 type="button"
                 data-testid="about-explore-studio-btn"
                 onClick={onExploreStudio}
-                className="btn-vibe bv-btn-outline inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-4 text-xs font-medium whitespace-nowrap"
+                className="btn-vibe bv-btn-outline inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-4 text-[13px] font-medium whitespace-nowrap transition-all duration-200"
               >
                 <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{copy.exploreStudioCta}</span>
